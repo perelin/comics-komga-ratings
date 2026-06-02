@@ -1,0 +1,8 @@
+# secrets & run artifacts
+.env
+rating-audit.csv
+
+# python
+__pycache__/
+*.pyc
+.venv/
