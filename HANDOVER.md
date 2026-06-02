@@ -1,0 +1,128 @@
+# HANDOVER — comics-komga-ratings
+
+For the next agent/developer picking this up. Read this before editing or re-running.
+
+## TL;DR
+
+A standalone tool that backfills **Goodreads ratings** into the p2lab Komga
+library (`https://komga.p2lab.com`) as per-series **`rating:<bucket>` tags** +
+a **Goodreads weblink**, written via the Komga API into Komga's DB.
+
+**It already ran a full backfill.** Current live state (verified against the
+Komga API): **~1573 / 1934 series rated (~81%)**, of which **651 carry a
+`rating:check`** flag (low-confidence or thin/single-issue matches). Bucket
+distribution is a clean bell curve peaking at `rating:3.8`–`rating:4.0`.
+
+The tool is only needed again for **re-runs** (new series) or **`--refresh`**.
+
+## Quick start
+
+```bash
+cd ~/code/comics-komga-ratings
+cp .env.example .env          # fill KOMGA_API_KEY:  pass show services/komga/api-key
+uv run --with pytest pytest test_komga_ratings.py -v   # 21 tests, all green
+
+uv run rate_comics.py --dry-run --limit 5   # read-only sanity check (no writes)
+uv run rate_comics.py                        # incremental: only rates NOT-yet-rated series
+uv run rate_comics.py --refresh              # re-rate everything (~30-40 min, ~1934 series)
+```
+
+Requires `uv` (`brew install uv`). The script is a uv single-file script (PEP 723);
+deps (`httpx`) are auto-installed on run.
+
+## What we did (the story)
+
+1. **Goal:** ratings the user can browse/filter in Komga to decide what to read.
+   Komga has **no native rating field**, so ratings live as tags/links.
+2. **Source spike** (against a representative sample) decided the source:
+   | Source | Coverage | Verdict |
+   |---|---|---|
+   | Google Books API | **0%** | `averageRating` is effectively dead — unusable |
+   | OpenLibrary API | ~11% solid | clean but thin + poor title-only precision |
+   | **Goodreads `auto_complete`** | **~87%** | **chosen** — JSON, one request, no scraping |
+3. Built pure logic (`komga_ratings.py`, TDD, 21 tests) + uv CLI (`rate_comics.py`).
+4. Verified via dry-run on 100 series, then a real 100-series write, then full backfill.
+5. Extracted from the `agents` monorepo into this standalone repo (sibling of
+   `comics-komga-frontend`). The `agents` repo keeps only a pointer in
+   `applications/komga/README.md`.
+
+## Architecture (as-built)
+
+- **`komga_ratings.py`** — pure, stdlib-only decision logic. No I/O, fully unit-tested.
+  - `rating_bucket_tag(avg)` → `rating:4.2` (round to nearest 0.2 / fifth-stars)
+  - `extract_writer`, `author_matches`, `title_similarity` (token-based)
+  - `pick_best(candidates, title, author, min_votes)` → `(best|None, "high"|"low")`
+    — filters by min_votes, prefers author-name match (→ "high"), else falls back
+    to most-rated eligible (→ "low"); tie-breaks on title similarity then votes.
+  - `is_thin_match(gr_title, votes, min_votes)` → True for single issues (`#\d` in
+    title) or `votes < min_votes*5` — drives the extra `rating:check` flag.
+  - `build_rating_tags`, `build_goodreads_link`, `merge_metadata` (idempotent).
+- **`rate_comics.py`** — I/O + orchestration: pages Komga series, pulls the writer
+  from each series' first book, queries Goodreads, PATCHes series metadata, writes
+  an audit CSV. CLI flags below.
+- **What gets written per series** (via `PATCH /api/v1/series/{id}/metadata`):
+  - tag `rating:<bucket>` (+ `rating:check` if low-confidence/thin)
+  - weblink `★ <avg> · Goodreads (<votes>)` → the Goodreads book page
+  - `tagsLock=true`, `linksLock=true` (so a "refresh from files" won't clobber)
+
+## CLI flags
+
+`--dry-run` (match + audit CSV, no writes) · `--limit N` · `--refresh` (re-rate
+already-rated) · `--min-votes` (default **25**) · `--sleep` (throttle, default 1.0s,
+only sleeps after a successful Goodreads hit) · `--audit PATH` (default `rating-audit.csv`).
+
+Each run writes `rating-audit.csv`: `series_id, komga_title, komga_author,
+gr_title, gr_author, gr_book_id, avg_rating, votes, bucket_tags, confidence, action`.
+`action` ∈ `written | dry-run | skipped:no-match | skipped:already-rated | skipped:bad-data | error`.
+
+## Non-obvious gotchas (read before editing)
+
+- **Goodreads `/search` is Cloudflare-blocked** (HTTP 202, empty body). Only the
+  **`auto_complete` JSON endpoint** works, and it needs a browser `User-Agent`.
+  Don't "fix" it to use the search page — that path is dead.
+- **Adaptations match the prose novel, not the comic.** e.g. "Anne Rice's Interview
+  with the Vampire" matches the novel (660k votes). Rating is informative but wrong
+  edition. These are *not* always `rating:check` (author matches → "high"). Known
+  limitation; improving it would mean detecting prose-novel matches.
+- **`--limit` walks titleSort order (A→Z).** The first ~100 are a pessimistic
+  corner (obscure Dark Horse "Aliens" / "Abe Sapien" minis with thin Goodreads
+  data). Don't judge overall precision from the A-A slice.
+- **`min_votes=25` was a deliberate choice** (coverage vs precision). Lower = more
+  noisy single-issue matches; higher = less coverage. The `rating:check` thin-flag
+  (`#N` or `votes < min_votes*5`) is the safety net so noisy matches stay reviewable.
+- **Idempotency:** `merge_metadata` strips prior `rating:*` tags + our `★…Goodreads`
+  link before re-adding, and preserves all other tags/links. `already_rated` skips
+  series that already have a `rating:*` tag (unless `--refresh`). Safe to re-run.
+- **Robustness:** per-series `httpx.HTTPError` is caught → `action=error`, run
+  continues (errored series are untagged, so a rerun retries them). CSV is
+  line-buffered. `float(avgRating)` is guarded → `skipped:bad-data`.
+- **`.env` is read from the repo root** (`load_env` uses `Path(__file__).parent`).
+  If you move `rate_comics.py` into a subdir, fix that path.
+- **Banker's rounding** in `rating_bucket_tag` (`round(avg*5)/5`) — exact-half
+  inputs round to even. Real Goodreads values rarely hit it; accepted.
+
+## Suggested next steps / backlog
+
+1. **Review the 651 `rating:check` series.** Either filter `rating:check` in the
+   Komga UI, or regenerate a full audit read-only: `uv run rate_comics.py --dry-run
+   --refresh` then `grep rating:check rating-audit.csv`. Fix/clear false matches
+   (the prose-novel adaptations are the main offenders).
+2. **`--unrate` cleanup (not built yet).** There is currently no one-shot "remove
+   all ratings" — it would PATCH each rated series to drop `rating:*` tags + the
+   Goodreads link and clear the locks. Worth adding as a safety net before any
+   large `--refresh`.
+3. **Periodic refresh.** Ratings drift slowly; a quarterly `--refresh` (or a cron)
+   would keep them current. Not scheduled yet.
+4. **Better matching (optional):** detect prose-novel matches for adaptations;
+   optionally per-book (per-volume) ratings instead of one per series.
+
+## References
+
+- `README.md` — usage overview.
+- `docs/design-spec.md` — full design + decisions (the canonical `rating:X.X` +
+  Goodreads-link convention contract).
+- `docs/implementation-plan.md` — the original TDD build plan (historical; paths
+  reference the old monorepo location).
+- **Consumer:** `comics-komga-frontend` reads the `rating:X.X` tag + Goodreads link.
+- **Monorepo pointer:** `agents` repo → `applications/komga/README.md` ("Ratings (separate repo)").
+- Komga API spec: `agents` repo → `applications/komga/api-docs.yaml`.
