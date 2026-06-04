@@ -12,7 +12,7 @@ For each series in Komga, it finds the matching Goodreads book and writes (via
 the Komga API, to Komga's DB — never the `.cbz` files):
 
 - **Filter tag** `rating:<bucket>` — the Goodreads average rounded to the nearest
-  0.2 (fifth-stars), e.g. `rating:4.2`. Lets you filter the library by rating in
+  0.05, two decimals, e.g. `rating:4.15`. Lets you filter the library by rating in
   the Komga UI.
 - **Weblink** `★ <avg> · Goodreads (<votes>)` on the series page — exact score,
   click-through to the Goodreads book.

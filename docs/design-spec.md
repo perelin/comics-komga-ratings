@@ -88,9 +88,10 @@ unrated (no `rating:*` tag, no link). Avoids "5.00 (1 vote)" noise.
 Written via `PATCH /api/v1/series/{id}/metadata`:
 
 - **Filter tag** `rating:<bucket>` where bucket = `avgRating` rounded to the
-  nearest **0.2** (fifth-stars), one decimal, e.g. `4.15 → rating:4.2`,
-  `3.66 → rating:3.6`. Buckets range `rating:1.0` … `rating:5.0`. Lets the user
-  filter "show me `rating:4.2` and up" in the Komga UI.
+  nearest **0.05**, two decimals, e.g. `4.13 → rating:4.15`,
+  `3.66 → rating:3.65`. Buckets range `rating:1.00` … `rating:5.00`. Two decimals
+  keep tags lexically sortable (`rating:4.05 < rating:4.10`). Lets the user
+  filter "show me `rating:4.15` and up" in the Komga UI.
 - **Weblink** on the series page: name `★ <avg> · Goodreads (<votes>)`
   (e.g. `★ 4.15 · Goodreads (367k)`), URL = the real Goodreads book page
   (`https://www.goodreads.com<bookUrl>`). Exact score visible + click-through.

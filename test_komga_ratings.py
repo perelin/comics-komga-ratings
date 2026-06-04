@@ -13,12 +13,15 @@ from komga_ratings import (
 )
 
 
-def test_bucket_rounds_to_nearest_fifth():
-    assert rating_bucket_tag(4.15) == "rating:4.2"
-    assert rating_bucket_tag(3.66) == "rating:3.6"
-    assert rating_bucket_tag(4.0) == "rating:4.0"
-    assert rating_bucket_tag(5.0) == "rating:5.0"
-    assert rating_bucket_tag(2.93) == "rating:3.0"
+def test_bucket_rounds_to_nearest_twentieth():
+    # 0.05 steps, always two decimals (lexical tag sort stays correct).
+    assert rating_bucket_tag(4.15) == "rating:4.15"
+    assert rating_bucket_tag(4.13) == "rating:4.15"   # 82.6 -> 83 -> 4.15
+    assert rating_bucket_tag(4.12) == "rating:4.10"   # 82.4 -> 82 -> 4.10
+    assert rating_bucket_tag(3.66) == "rating:3.65"   # 73.2 -> 73 -> 3.65
+    assert rating_bucket_tag(4.0) == "rating:4.00"
+    assert rating_bucket_tag(5.0) == "rating:5.00"
+    assert rating_bucket_tag(2.93) == "rating:2.95"   # 58.6 -> 59 -> 2.95
 
 
 def test_format_votes():
@@ -106,11 +109,11 @@ def test_pick_best_breaks_title_ties_by_votes():
 
 
 def test_build_rating_tags_high():
-    assert build_rating_tags(4.15, False) == ["rating:4.2"]
+    assert build_rating_tags(4.15, False) == ["rating:4.15"]
 
 
 def test_build_rating_tags_low_adds_check():
-    assert build_rating_tags(4.15, True) == ["rating:4.2", "rating:check"]
+    assert build_rating_tags(4.15, True) == ["rating:4.15", "rating:check"]
 
 
 def test_is_thin_match_single_issue():

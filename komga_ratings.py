@@ -7,9 +7,14 @@ CHECK_TAG = "rating:check"
 
 
 def rating_bucket_tag(avg: float) -> str:
-    """Round avg rating to nearest 0.2 (fifth-stars), e.g. 4.15 -> 'rating:4.2'."""
-    bucket = round(avg * 5) / 5
-    return f"{RATING_TAG_PREFIX}{bucket:.1f}"
+    """Round avg rating to nearest 0.05, e.g. 4.13 -> 'rating:4.15'.
+
+    Always two decimals so the tags sort lexically (rating:4.05 < rating:4.10).
+    Goodreads averages carry 2 decimals, so an exact-half input (x.x25/x.x75)
+    never occurs — round()'s banker's tie-break is unreachable here.
+    """
+    bucket = round(avg * 20) / 20
+    return f"{RATING_TAG_PREFIX}{bucket:.2f}"
 
 
 def format_votes(n: int) -> str:

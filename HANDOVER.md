@@ -49,7 +49,7 @@ deps (`httpx`) are auto-installed on run.
 ## Architecture (as-built)
 
 - **`komga_ratings.py`** — pure, stdlib-only decision logic. No I/O, fully unit-tested.
-  - `rating_bucket_tag(avg)` → `rating:4.2` (round to nearest 0.2 / fifth-stars)
+  - `rating_bucket_tag(avg)` → `rating:4.15` (round to nearest 0.05, two decimals)
   - `extract_writer`, `author_matches`, `title_similarity` (token-based)
   - `pick_best(candidates, title, author, min_votes)` → `(best|None, "high"|"low")`
     — filters by min_votes, prefers author-name match (→ "high"), else falls back
@@ -98,8 +98,13 @@ gr_title, gr_author, gr_book_id, avg_rating, votes, bucket_tags, confidence, act
   line-buffered. `float(avgRating)` is guarded → `skipped:bad-data`.
 - **`.env` is read from the repo root** (`load_env` uses `Path(__file__).parent`).
   If you move `rate_comics.py` into a subdir, fix that path.
-- **Banker's rounding** in `rating_bucket_tag` (`round(avg*5)/5`) — exact-half
-  inputs round to even. Real Goodreads values rarely hit it; accepted.
+- **0.05 buckets** (`round(avg*20)/20`, two decimals, e.g. `rating:4.15`). The
+  banker's-rounding tie-break is unreachable: an exact half at 0.05 resolution is
+  `x.x25`/`x.x75` (3 decimals), and Goodreads averages only have 2. Tags are
+  zero-padded to two decimals so they sort lexically (`rating:4.05 < rating:4.10`).
+- **Format note:** the live library still holds the older one-decimal `rating:X.X`
+  tags from the first backfill until a `--refresh` re-buckets them. The frontend
+  parser accepts both (`\.\d{1,2}`), so display is fine during the transition.
 
 ## Suggested next steps / backlog
 
