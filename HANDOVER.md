@@ -8,12 +8,30 @@ A standalone tool that backfills **Goodreads ratings** into the p2lab Komga
 library (`https://komga.p2lab.com`) as per-series **`rating:<bucket>` tags** +
 a **Goodreads weblink**, written via the Komga API into Komga's DB.
 
-**It already ran a full backfill.** Current live state (verified against the
-Komga API): **~1573 / 1934 series rated (~81%)**, of which **651 carry a
-`rating:check`** flag (low-confidence or thin/single-issue matches). Bucket
-distribution is a clean bell curve peaking at `rating:3.8`–`rating:4.0`.
+**It already ran a full backfill (twice).** Current live state (verified against
+the Komga API, 2026-06-04): **~1614 / 1989 series rated (~81%)**, of which **678
+carry a `rating:check`** flag (low-confidence or thin/single-issue matches).
+Buckets are **0.05-resolution, two decimals** (`rating:4.15`); the distribution
+is a clean bell curve peaking at `rating:3.85`.
 
 The tool is only needed again for **re-runs** (new series) or **`--refresh`**.
+
+## Recent changes (2026-06-04) — bucket granularity 0.2 → 0.05
+
+**What & why:** the user wanted finer-grained rating filters in Komga, so the
+bucket resolution went from 0.2 (11 buckets) to **0.05** (~50 buckets).
+`rating_bucket_tag` now does `round(avg*20)/20` and emits **two-decimal,
+zero-padded** tags (`rating:4.15`) so they stay lexically sortable. A full
+`--refresh` re-bucketed the live library (1613 series rewritten, 0 errors).
+
+This was a **two-repo change** — the consumer `comics-komga-frontend` had a
+parser regex pinned to one decimal that would have dropped the new tags:
+- `mapping.ts`: `RATING_RE` widened to `/^rating:(\d(?:\.\d{1,2})?)$/` (reads
+  both legacy `rating:4.2` and new `rating:4.15`).
+- `Stars.tsx`: display switched to `toFixed(2)` so 0.05 buckets are visible.
+- Built + deployed to `comics.p2lab.com` (served bundle verified).
+
+Both repos: committed, merged to `main`, pushed. See git log for commits.
 
 ## Quick start
 
@@ -24,7 +42,7 @@ uv run --with pytest pytest test_komga_ratings.py -v   # 21 tests, all green
 
 uv run rate_comics.py --dry-run --limit 5   # read-only sanity check (no writes)
 uv run rate_comics.py                        # incremental: only rates NOT-yet-rated series
-uv run rate_comics.py --refresh              # re-rate everything (~30-40 min, ~1934 series)
+uv run rate_comics.py --refresh              # re-rate everything (~30-40 min, ~1989 series)
 ```
 
 Requires `uv` (`brew install uv`). The script is a uv single-file script (PEP 723);
@@ -102,16 +120,19 @@ gr_title, gr_author, gr_book_id, avg_rating, votes, bucket_tags, confidence, act
   banker's-rounding tie-break is unreachable: an exact half at 0.05 resolution is
   `x.x25`/`x.x75` (3 decimals), and Goodreads averages only have 2. Tags are
   zero-padded to two decimals so they sort lexically (`rating:4.05 < rating:4.10`).
-- **Format note:** the live library still holds the older one-decimal `rating:X.X`
-  tags from the first backfill until a `--refresh` re-buckets them. The frontend
-  parser accepts both (`\.\d{1,2}`), so display is fine during the transition.
+- **Format note:** the 2026-06-04 `--refresh` re-bucketed the whole library to
+  0.05. One series still shows a legacy one-decimal `rating:3.8` — it was rated in
+  the first backfill but `no-match`ed on the refresh, so its old tag was never
+  overwritten (`merge_metadata` only rewrites on a hit). Harmless: the frontend
+  parser accepts both formats (`\.\d{1,2}`).
 
 ## Suggested next steps / backlog
 
-1. **Review the 651 `rating:check` series.** Either filter `rating:check` in the
+1. **Review the 678 `rating:check` series.** Either filter `rating:check` in the
    Komga UI, or regenerate a full audit read-only: `uv run rate_comics.py --dry-run
    --refresh` then `grep rating:check rating-audit.csv`. Fix/clear false matches
-   (the prose-novel adaptations are the main offenders).
+   (the prose-novel adaptations are the main offenders). **This is the top open
+   task** — nothing has been reviewed yet.
 2. **`--unrate` cleanup (not built yet).** There is currently no one-shot "remove
    all ratings" — it would PATCH each rated series to drop `rating:*` tags + the
    Goodreads link and clear the locks. Worth adding as a safety net before any
