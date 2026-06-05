@@ -117,7 +117,7 @@ def notify_ntfy(url: str, title: str, body: str) -> None:
         httpx.post(url, content=body.encode("utf-8"),
                    headers={"Title": title, "Tags": "books", "Priority": "default"},
                    timeout=15.0)
-    except httpx.HTTPError as exc:
+    except Exception as exc:
         print(f"    ! ntfy notify failed: {exc!r}")
 
 
@@ -243,7 +243,7 @@ def main() -> None:
         summary = ", ".join(f"{k}={v}" for k, v in counts.items() if v)
         notify_ntfy(ntfy_url,
                     f"comics-ratings {kind}: {counts.get('written', 0)} rated"
-                    + (f", {counts['error']} errors" if counts.get("error") else ""),
+                    + (f", {counts.get('error')} errors" if counts.get("error") else ""),
                     summary)
 
 
