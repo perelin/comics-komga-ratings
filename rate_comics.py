@@ -37,6 +37,7 @@ from komga_ratings import (
     is_thin_match,
     merge_metadata,
     pick_best,
+    should_notify,
 )
 
 GR_AUTOCOMPLETE = "https://www.goodreads.com/book/auto_complete"
@@ -108,6 +109,16 @@ def patch_metadata(client: httpx.Client, base: str, key: str, series_id: str,
     r = client.patch(f"{base}/api/v1/series/{series_id}/metadata",
                      json=body, headers={"X-API-Key": key})
     r.raise_for_status()
+
+
+def notify_ntfy(url: str, title: str, body: str) -> None:
+    """POST a one-line alert to an ntfy topic. Best-effort: never raises."""
+    try:
+        httpx.post(url, content=body.encode("utf-8"),
+                   headers={"Title": title, "Tags": "books", "Priority": "default"},
+                   timeout=15.0)
+    except httpx.HTTPError as exc:
+        print(f"    ! ntfy notify failed: {exc!r}")
 
 
 def already_rated(series: dict) -> bool:
@@ -187,9 +198,13 @@ def main() -> None:
     ap.add_argument("--sleep", type=float, default=1.0, help="seconds between Goodreads calls")
     ap.add_argument("--audit", default=str(Path(__file__).with_name("rating-audit.csv")),
                     help="audit CSV output path")
+    ap.add_argument("--ntfy", default=None,
+                    help="ntfy topic URL; alert posted only when something was written or errored "
+                         "(default: NTFY_URL from .env)")
     args = ap.parse_args()
 
     base, key = load_env()
+    ntfy_url = args.ntfy or os.environ.get("NTFY_URL")
     processed = 0
     counts = {"written": 0, "dry-run": 0, "skipped:no-match": 0, "skipped:already-rated": 0}
 
@@ -223,6 +238,13 @@ def main() -> None:
     for k, v in counts.items():
         print(f"  {k}: {v}")
     print(f"  audit CSV: {args.audit}")
+    if ntfy_url and should_notify(counts):
+        kind = "refresh" if args.refresh else "incremental"
+        summary = ", ".join(f"{k}={v}" for k, v in counts.items() if v)
+        notify_ntfy(ntfy_url,
+                    f"comics-ratings {kind}: {counts.get('written', 0)} rated"
+                    + (f", {counts['error']} errors" if counts.get("error") else ""),
+                    summary)
 
 
 if __name__ == "__main__":
