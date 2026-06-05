@@ -4,6 +4,7 @@ import re
 
 RATING_TAG_PREFIX = "rating:"
 CHECK_TAG = "rating:check"
+NOMATCH_TAG = "rating:nomatch"
 
 
 def rating_bucket_tag(avg: float) -> str:
@@ -98,6 +99,12 @@ def build_goodreads_link(avg_str: str, votes: int, book_url: str) -> dict:
             "url": book_url}
 
 
+def should_notify(counts: dict) -> bool:
+    """True when a run did something worth an alert: it wrote a rating or errored.
+    A run that only marked no-matches or skipped already-rated series is silent."""
+    return counts.get("written", 0) > 0 or counts.get("error", 0) > 0
+
+
 def _is_rating_tag(tag: str) -> bool:
     return tag.startswith(RATING_TAG_PREFIX)
 
@@ -122,3 +129,11 @@ def merge_metadata(existing_tags, existing_links, new_tags, new_link):
     if new_link:
         links.append(new_link)
     return deduped, links
+
+
+def build_nomatch_tags(existing_tags: list[str]) -> list[str]:
+    """Tags for a series Goodreads could not match: existing tags + rating:nomatch,
+    with any prior rating:* stripped (idempotent). Reuses merge_metadata so the
+    rating:* replacement rule stays in one place."""
+    tags, _ = merge_metadata(existing_tags, [], [NOMATCH_TAG], None)
+    return tags

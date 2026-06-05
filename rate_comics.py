@@ -29,6 +29,7 @@ from pathlib import Path
 import httpx
 
 from komga_ratings import (
+    NOMATCH_TAG,
     RATING_TAG_PREFIX,
     build_goodreads_link,
     build_rating_tags,
@@ -36,6 +37,7 @@ from komga_ratings import (
     is_thin_match,
     merge_metadata,
     pick_best,
+    should_notify,
 )
 
 GR_AUTOCOMPLETE = "https://www.goodreads.com/book/auto_complete"
@@ -85,16 +87,17 @@ def first_book_author(client: httpx.Client, base: str, key: str, series_id: str)
 
 def goodreads_lookup(client: httpx.Client, title: str, author: str,
                      sleep_s: float = 0.0) -> list[dict]:
-    q = f"{title} {author}".strip()
-    try:
-        r = client.get(GR_AUTOCOMPLETE, params={"format": "json", "q": q},
-                       headers={"User-Agent": UA}, timeout=20.0)
-    except httpx.HTTPError:
-        return []
-    if r.status_code != 200:
-        return []
+    """Query Goodreads auto_complete. Returns the candidate list (possibly empty
+    on a genuine 200 no-match). Transport errors and non-200 responses (e.g. a
+    Cloudflare 202 block) are RAISED, not swallowed, so the caller records the
+    series as `error` (retried next run) instead of writing a false rating:nomatch
+    marker. Throttles before every request so an error storm stays polite."""
     if sleep_s:
         time.sleep(sleep_s)
+    q = f"{title} {author}".strip()
+    r = client.get(GR_AUTOCOMPLETE, params={"format": "json", "q": q},
+                   headers={"User-Agent": UA}, timeout=20.0)
+    r.raise_for_status()
     try:
         return r.json() or []
     except ValueError:
@@ -107,6 +110,16 @@ def patch_metadata(client: httpx.Client, base: str, key: str, series_id: str,
     r = client.patch(f"{base}/api/v1/series/{series_id}/metadata",
                      json=body, headers={"X-API-Key": key})
     r.raise_for_status()
+
+
+def notify_ntfy(url: str, title: str, body: str) -> None:
+    """POST a one-line alert to an ntfy topic. Best-effort: never raises."""
+    try:
+        httpx.post(url, content=body.encode("utf-8"),
+                   headers={"Title": title, "Tags": "books", "Priority": "default"},
+                   timeout=15.0)
+    except Exception as exc:
+        print(f"    ! ntfy notify failed: {exc!r}")
 
 
 def already_rated(series: dict) -> bool:
@@ -132,7 +145,17 @@ def process_series(client, base, key, series, *, min_votes, dry_run, sleep_s=0.0
     row.update(series_id=sid, komga_title=title, komga_author=author)
 
     if best is None:
-        row["action"] = "skipped:no-match"
+        if dry_run:
+            row["action"] = "skipped:no-match"
+        else:
+            # build_nomatch_tags() is the unit-tested seam for which tags to write,
+            # but we call merge_metadata directly here because PATCH replaces fields
+            # wholesale — we need the merged links array too, not just tags.
+            tags, links = merge_metadata(md.get("tags", []), md.get("links", []),
+                                         [NOMATCH_TAG], None)
+            patch_metadata(client, base, key, sid, tags, links)
+            row["bucket_tags"] = NOMATCH_TAG
+            row["action"] = "marked:nomatch"
         return row
 
     avg_str = str(best.get("avgRating") or "0")
@@ -176,9 +199,13 @@ def main() -> None:
     ap.add_argument("--sleep", type=float, default=1.0, help="seconds between Goodreads calls")
     ap.add_argument("--audit", default=str(Path(__file__).with_name("rating-audit.csv")),
                     help="audit CSV output path")
+    ap.add_argument("--ntfy", default=None,
+                    help="ntfy topic URL; alert posted only when something was written or errored "
+                         "(default: NTFY_URL from .env)")
     args = ap.parse_args()
 
     base, key = load_env()
+    ntfy_url = args.ntfy or os.environ.get("NTFY_URL")
     processed = 0
     counts = {"written": 0, "dry-run": 0, "skipped:no-match": 0, "skipped:already-rated": 0}
 
@@ -212,6 +239,13 @@ def main() -> None:
     for k, v in counts.items():
         print(f"  {k}: {v}")
     print(f"  audit CSV: {args.audit}")
+    if ntfy_url and should_notify(counts):
+        kind = "refresh" if args.refresh else "incremental"
+        summary = ", ".join(f"{k}={v}" for k, v in counts.items() if v)
+        notify_ntfy(ntfy_url,
+                    f"comics-ratings {kind}: {counts.get('written', 0)} rated"
+                    + (f", {counts.get('error')} errors" if counts.get("error") else ""),
+                    summary)
 
 
 if __name__ == "__main__":

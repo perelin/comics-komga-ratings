@@ -2,13 +2,16 @@
 from komga_ratings import (
     author_matches,
     build_goodreads_link,
+    build_nomatch_tags,
     build_rating_tags,
     extract_writer,
     format_votes,
     is_thin_match,
     merge_metadata,
+    NOMATCH_TAG,
     pick_best,
     rating_bucket_tag,
+    should_notify,
     title_similarity,
 )
 
@@ -164,3 +167,40 @@ def test_merge_with_no_new_link():
                                  [], None)
     assert tags == []
     assert links == []
+
+
+def test_should_notify_on_written():
+    assert should_notify({"written": 3, "marked:nomatch": 10}) is True
+
+
+def test_should_notify_on_error():
+    assert should_notify({"written": 0, "error": 1}) is True
+
+
+def test_should_notify_silent_when_only_nomatch_or_skips():
+    assert should_notify({"marked:nomatch": 12, "skipped:already-rated": 1900}) is False
+
+
+def test_should_notify_empty():
+    assert should_notify({}) is False
+
+
+def test_nomatch_tag_value():
+    assert NOMATCH_TAG == "rating:nomatch"
+
+
+def test_build_nomatch_adds_marker_preserving_others():
+    assert build_nomatch_tags(["genre:horror"]) == ["genre:horror", "rating:nomatch"]
+
+
+def test_build_nomatch_is_idempotent():
+    assert build_nomatch_tags(["rating:nomatch"]) == ["rating:nomatch"]
+
+
+def test_build_nomatch_strips_stale_rating_tag():
+    # a series that lost its Goodreads match on a refresh: old rating:* is replaced
+    assert build_nomatch_tags(["genre:horror", "rating:4.15"]) == ["genre:horror", "rating:nomatch"]
+
+
+def test_build_nomatch_empty_existing():
+    assert build_nomatch_tags([]) == ["rating:nomatch"]
