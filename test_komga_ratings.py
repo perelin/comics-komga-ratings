@@ -9,6 +9,7 @@ from komga_ratings import (
     merge_metadata,
     pick_best,
     rating_bucket_tag,
+    should_notify,
     title_similarity,
 )
 
@@ -164,9 +165,6 @@ def test_merge_with_no_new_link():
                                  [], None)
     assert tags == []
     assert links == []
-
-
-from komga_ratings import should_notify
 
 
 def test_should_notify_on_written():
