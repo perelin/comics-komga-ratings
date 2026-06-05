@@ -1,0 +1,10 @@
+[Unit]
+Description=Comics ratings — incremental (rate new/unrated series)
+After=network-online.target
+Wants=network-online.target
+OnFailure=comics-ratings-notify-failure@%n.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/opt/apps/comics-ratings/.env
+ExecStart=/opt/apps/comics-ratings/deploy/run.sh --audit /opt/apps/comics-ratings/logs/incremental-audit.csv

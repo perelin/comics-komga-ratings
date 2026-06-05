@@ -1,0 +1,7 @@
+[Unit]
+Description=ntfy alert when %i failed
+
+[Service]
+Type=oneshot
+EnvironmentFile=/opt/apps/comics-ratings/.env
+ExecStart=/usr/bin/curl -s -H "Title: comics-ratings FAILED" -H "Priority: high" -H "Tags: warning" -d "%i crashed — check: journalctl -u %i" ${NTFY_URL}
