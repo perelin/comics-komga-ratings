@@ -87,16 +87,17 @@ def first_book_author(client: httpx.Client, base: str, key: str, series_id: str)
 
 def goodreads_lookup(client: httpx.Client, title: str, author: str,
                      sleep_s: float = 0.0) -> list[dict]:
-    q = f"{title} {author}".strip()
-    try:
-        r = client.get(GR_AUTOCOMPLETE, params={"format": "json", "q": q},
-                       headers={"User-Agent": UA}, timeout=20.0)
-    except httpx.HTTPError:
-        return []
-    if r.status_code != 200:
-        return []
+    """Query Goodreads auto_complete. Returns the candidate list (possibly empty
+    on a genuine 200 no-match). Transport errors and non-200 responses (e.g. a
+    Cloudflare 202 block) are RAISED, not swallowed, so the caller records the
+    series as `error` (retried next run) instead of writing a false rating:nomatch
+    marker. Throttles before every request so an error storm stays polite."""
     if sleep_s:
         time.sleep(sleep_s)
+    q = f"{title} {author}".strip()
+    r = client.get(GR_AUTOCOMPLETE, params={"format": "json", "q": q},
+                   headers={"User-Agent": UA}, timeout=20.0)
+    r.raise_for_status()
     try:
         return r.json() or []
     except ValueError:
