@@ -2,11 +2,13 @@
 from komga_ratings import (
     author_matches,
     build_goodreads_link,
+    build_nomatch_tags,
     build_rating_tags,
     extract_writer,
     format_votes,
     is_thin_match,
     merge_metadata,
+    NOMATCH_TAG,
     pick_best,
     rating_bucket_tag,
     should_notify,
@@ -181,3 +183,20 @@ def test_should_notify_silent_when_only_nomatch_or_skips():
 
 def test_should_notify_empty():
     assert should_notify({}) is False
+
+
+def test_nomatch_tag_value():
+    assert NOMATCH_TAG == "rating:nomatch"
+
+
+def test_build_nomatch_adds_marker_preserving_others():
+    assert build_nomatch_tags(["genre:horror"]) == ["genre:horror", "rating:nomatch"]
+
+
+def test_build_nomatch_is_idempotent():
+    assert build_nomatch_tags(["rating:nomatch"]) == ["rating:nomatch"]
+
+
+def test_build_nomatch_strips_stale_rating_tag():
+    # a series that lost its Goodreads match on a refresh: old rating:* is replaced
+    assert build_nomatch_tags(["genre:horror", "rating:4.15"]) == ["genre:horror", "rating:nomatch"]

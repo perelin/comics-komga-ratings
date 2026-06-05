@@ -4,6 +4,7 @@ import re
 
 RATING_TAG_PREFIX = "rating:"
 CHECK_TAG = "rating:check"
+NOMATCH_TAG = "rating:nomatch"
 
 
 def rating_bucket_tag(avg: float) -> str:
@@ -128,3 +129,11 @@ def merge_metadata(existing_tags, existing_links, new_tags, new_link):
     if new_link:
         links.append(new_link)
     return deduped, links
+
+
+def build_nomatch_tags(existing_tags) -> list[str]:
+    """Tags for a series Goodreads could not match: existing tags + rating:nomatch,
+    with any prior rating:* stripped (idempotent). Reuses merge_metadata so the
+    rating:* replacement rule stays in one place."""
+    tags, _ = merge_metadata(existing_tags, [], [NOMATCH_TAG], None)
+    return tags
