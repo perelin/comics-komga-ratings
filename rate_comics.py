@@ -29,8 +29,10 @@ from pathlib import Path
 import httpx
 
 from komga_ratings import (
+    NOMATCH_TAG,
     RATING_TAG_PREFIX,
     build_goodreads_link,
+    build_nomatch_tags,
     build_rating_tags,
     extract_writer,
     is_thin_match,
@@ -132,7 +134,17 @@ def process_series(client, base, key, series, *, min_votes, dry_run, sleep_s=0.0
     row.update(series_id=sid, komga_title=title, komga_author=author)
 
     if best is None:
-        row["action"] = "skipped:no-match"
+        if dry_run:
+            row["action"] = "skipped:no-match"
+        else:
+            # build_nomatch_tags() is the unit-tested seam for which tags to write,
+            # but we call merge_metadata directly here because PATCH replaces fields
+            # wholesale — we need the merged links array too, not just tags.
+            tags, links = merge_metadata(md.get("tags", []), md.get("links", []),
+                                         [NOMATCH_TAG], None)
+            patch_metadata(client, base, key, sid, tags, links)
+            row["bucket_tags"] = NOMATCH_TAG
+            row["action"] = "marked:nomatch"
         return row
 
     avg_str = str(best.get("avgRating") or "0")
