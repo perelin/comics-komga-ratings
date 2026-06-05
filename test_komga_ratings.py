@@ -164,3 +164,22 @@ def test_merge_with_no_new_link():
                                  [], None)
     assert tags == []
     assert links == []
+
+
+from komga_ratings import should_notify
+
+
+def test_should_notify_on_written():
+    assert should_notify({"written": 3, "marked:nomatch": 10}) is True
+
+
+def test_should_notify_on_error():
+    assert should_notify({"written": 0, "error": 1}) is True
+
+
+def test_should_notify_silent_when_only_nomatch_or_skips():
+    assert should_notify({"marked:nomatch": 12, "skipped:already-rated": 1900}) is False
+
+
+def test_should_notify_empty():
+    assert should_notify({}) is False

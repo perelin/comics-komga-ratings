@@ -98,6 +98,12 @@ def build_goodreads_link(avg_str: str, votes: int, book_url: str) -> dict:
             "url": book_url}
 
 
+def should_notify(counts: dict) -> bool:
+    """True when a run did something worth an alert: it wrote a rating or errored.
+    A run that only marked no-matches or skipped already-rated series is silent."""
+    return counts.get("written", 0) > 0 or counts.get("error", 0) > 0
+
+
 def _is_rating_tag(tag: str) -> bool:
     return tag.startswith(RATING_TAG_PREFIX)
 
