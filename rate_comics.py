@@ -32,7 +32,6 @@ from komga_ratings import (
     NOMATCH_TAG,
     RATING_TAG_PREFIX,
     build_goodreads_link,
-    build_nomatch_tags,
     build_rating_tags,
     extract_writer,
     is_thin_match,
