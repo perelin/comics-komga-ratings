@@ -12,7 +12,10 @@ a **Goodreads weblink**, written via the Komga API into Komga's DB.
 the Komga API, 2026-06-04): **~1614 / 1989 series rated (~81%)**, of which **678
 carry a `rating:check`** flag (low-confidence or thin/single-issue matches).
 Buckets are **0.05-resolution, two decimals** (`rating:4.15`); the distribution
-is a clean bell curve peaking at `rating:3.85`.
+is a clean bell curve peaking at `rating:3.85`. Series Goodreads cannot match
+carry a **`rating:nomatch`** tag (locked, like the rating tags): incremental runs
+skip them (no redundant Goodreads queries), and the frontend renders no star
+because the tag contains no digits.
 
 The tool is only needed again for **re-runs** (new series) or **`--refresh`**.
 
@@ -137,8 +140,12 @@ gr_title, gr_author, gr_book_id, avg_rating, votes, bucket_tags, confidence, act
    all ratings" — it would PATCH each rated series to drop `rating:*` tags + the
    Goodreads link and clear the locks. Worth adding as a safety net before any
    large `--refresh`.
-3. **Periodic refresh.** Ratings drift slowly; a quarterly `--refresh` (or a cron)
-   would keep them current. Not scheduled yet.
+3. **Periodic refresh — DONE / automated.** CT 101 runs `rate_comics.py` via
+   systemd timers: hourly incremental + monthly `--refresh`. New series that
+   Goodreads can't match get a `rating:nomatch` marker, so hourly runs only query
+   Goodreads for genuinely new series; the monthly `--refresh` retries the
+   no-matches. ntfy alerts fire only on written/error. See `deploy/DEPLOY.md` and
+   `docs/superpowers/specs/2026-06-05-ratings-automation-design.md`.
 4. **Better matching (optional):** detect prose-novel matches for adaptations;
    optionally per-book (per-volume) ratings instead of one per series.
 
