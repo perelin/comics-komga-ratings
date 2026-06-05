@@ -131,7 +131,7 @@ def merge_metadata(existing_tags, existing_links, new_tags, new_link):
     return deduped, links
 
 
-def build_nomatch_tags(existing_tags) -> list[str]:
+def build_nomatch_tags(existing_tags: list[str]) -> list[str]:
     """Tags for a series Goodreads could not match: existing tags + rating:nomatch,
     with any prior rating:* stripped (idempotent). Reuses merge_metadata so the
     rating:* replacement rule stays in one place."""

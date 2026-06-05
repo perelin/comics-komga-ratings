@@ -200,3 +200,7 @@ def test_build_nomatch_is_idempotent():
 def test_build_nomatch_strips_stale_rating_tag():
     # a series that lost its Goodreads match on a refresh: old rating:* is replaced
     assert build_nomatch_tags(["genre:horror", "rating:4.15"]) == ["genre:horror", "rating:nomatch"]
+
+
+def test_build_nomatch_empty_existing():
+    assert build_nomatch_tags([]) == ["rating:nomatch"]
