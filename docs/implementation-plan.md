@@ -792,7 +792,7 @@ Expected: ~written count matches the dry-run; summary printed.
 
 - [ ] **Step 4: Spot-check in the Komga UI**
 
-Open `https://komga.p2lab.com`, filter by a `rating:` tag, open 2-3 rated series:
+Open your Komga instance, filter by a `rating:` tag, open 2-3 rated series:
 - the `rating:X.X` tag is present,
 - the `★ … · Goodreads (…)` link is present and resolves to the correct book,
 - `rating:check`-tagged series do look like ambiguous/adaptation matches.

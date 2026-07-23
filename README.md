@@ -1,15 +1,23 @@
 # comics-komga-ratings
 
-> Backfill **Goodreads ratings** into a [Komga](https://komga.org) comic library as
-> filterable per-series tags + a clickable Goodreads weblink.
+> Backfill **Goodreads ratings** into a [Komga](https://komga.org) comic library
+> as filterable per-series tags + a clickable Goodreads weblink.
 
-Sibling of [`comics-komga-frontend`](https://github.com/perelin/comics-komga-frontend).
-Targets the p2lab Komga instance (`https://komga.p2lab.com`).
+A small, standalone tool that enriches your Komga library with ratings. Komga
+has no native rating field, so this writes ratings as a tag + link convention
+that any client can read and filter on — including its sibling project, the
+[`comics-komga-frontend`](https://github.com/perelin/comics-komga-frontend)
+power-user UI.
+
+> **Status: alpha.** Works and has been used against a full ~1900-series
+> library, but it's a personal tool shared as-is: one-shot config, minimal
+> hand-holding, and matching is best-effort (see confidence flagging below).
+> Feedback and issues welcome.
 
 ## What it does
 
 For each series in Komga, it finds the matching Goodreads book and writes (via
-the Komga API, to Komga's DB — never the `.cbz` files):
+the Komga REST API, to Komga's database — **never touching your `.cbz` files**):
 
 - **Filter tag** `rating:<bucket>` — the Goodreads average rounded to the nearest
   0.05, two decimals, e.g. `rating:4.15`. Lets you filter the library by rating in
@@ -20,11 +28,8 @@ the Komga API, to Komga's DB — never the `.cbz` files):
   thin/single-issue matches — surface these for manual review.
 
 `tagsLock`/`linksLock` are set so a Komga "refresh metadata from files" pass
-won't overwrite the values.
-
-> This `rating:<bucket>` + Goodreads-link convention is the contract the
-> [`comics-komga-frontend`](https://github.com/perelin/comics-komga-frontend)
-> reads. See [`docs/design-spec.md`](docs/design-spec.md) for the full design.
+won't overwrite the values. Re-runs are idempotent and skip already-rated series
+unless `--refresh` is passed.
 
 ## Source: Goodreads `auto_complete`
 
@@ -40,12 +45,22 @@ The Goodreads *search* endpoint is Cloudflare-blocked, but
 `https://www.goodreads.com/book/auto_complete?format=json&q=<title> <author>`
 returns `avgRating`, `ratingsCount`, `bookUrl`, and `author.name` in one request.
 
+> Note: `auto_complete` is an undocumented, unofficial Goodreads endpoint with no
+> stability guarantee. The tool throttles between calls (`--sleep`) — please be a
+> considerate client and keep request volume low.
+
+## Requirements
+
+- A running [Komga](https://komga.org) server and a Komga **API key**
+  (Komga → *Account Settings* → *API Keys*).
+- [`uv`](https://docs.astral.sh/uv/) (the script declares its own dependencies).
+
 ## Usage
 
-Requires [`uv`](https://docs.astral.sh/uv/). Set up credentials first:
-
 ```bash
-cp .env.example .env          # then fill in KOMGA_API_KEY (pass show services/komga/api-key)
+git clone https://github.com/perelin/comics-komga-ratings.git
+cd comics-komga-ratings
+cp .env.example .env          # fill in KOMGA_BASE_URL + KOMGA_API_KEY
 ```
 
 ```bash
@@ -60,16 +75,20 @@ uv run --with pytest pytest test_komga_ratings.py -v
 
 Flags: `--min-votes` (default **25** — minimum Goodreads ratings before a series
 is rated), `--sleep` (throttle between Goodreads calls), `--audit` (CSV path),
-`--dry-run`, `--limit`, `--refresh`.
+`--dry-run`, `--limit`, `--refresh`, `--ntfy` (optional [ntfy](https://ntfy.sh)
+URL for a run-summary push).
 
 Each run writes `rating-audit.csv` (Komga title → matched Goodreads
-title/author/id, score, votes, bucket, confidence) for auditing matches.
+title/author/id, score, votes, bucket, confidence) so you can audit matches —
+start with `--dry-run` and skim it before writing anything.
 
-## Status
+## The convention (contract for clients)
 
-The full library has already been backfilled (~1573 / 1934 series rated, ~81%;
-651 flagged `rating:check`). Re-runs only process newly-added series unless
-`--refresh` is passed.
+The `rating:<bucket>` tag + `★ … · Goodreads` link is a stable convention any
+Komga client can consume. The
+[`comics-komga-frontend`](https://github.com/perelin/comics-komga-frontend)
+parses it into a star display + Goodreads click-through. See
+[`docs/design-spec.md`](docs/design-spec.md) for the full design.
 
 ## Layout
 
@@ -77,4 +96,10 @@ The full library has already been backfilled (~1573 / 1934 series rated, ~81%;
   confidence, idempotent metadata merge). Unit-tested.
 - `rate_comics.py` — uv single-file CLI: Komga + Goodreads I/O, main loop, audit CSV.
 - `test_komga_ratings.py` — pytest unit tests for the pure logic.
-- `docs/` — design spec + original implementation plan.
+- `docs/` — design spec + implementation plan.
+
+## License
+
+[MIT](LICENSE) © Sebastian Patino-Lang
+
+Independent project, not affiliated with or endorsed by Komga or Goodreads.

@@ -6,3 +6,8 @@ rating-audit.csv
 __pycache__/
 *.pyc
 .venv/
+
+# Internal / operational docs — kept local, not part of the public repo
+HANDOVER.md
+deploy/
+docs/superpowers/
