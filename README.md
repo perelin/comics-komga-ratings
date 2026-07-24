@@ -1,11 +1,12 @@
 # comics-komga-ratings
 
-> Backfill **Goodreads ratings** into a [Komga](https://komga.org) comic library
-> as filterable per-series tags + a clickable Goodreads weblink.
+> Enrich a [Komga](https://komga.org) comic library with filterable per-series
+> metadata: **Goodreads ratings** (tag + clickable weblink) and **publication
+> format** tags (singles / TPB / omnibus / one-shot / OGN).
 
-A small, standalone tool that enriches your Komga library with ratings. Komga
-has no native rating field, so this writes ratings as a tag + link convention
-that any client can read and filter on — including its sibling project, the
+A small, standalone toolset that enriches your Komga library. Komga has no
+native rating or format field, so this writes both as tag conventions that any
+client can read and filter on — including its sibling project, the
 [`comics-komga-frontend`](https://github.com/perelin/comics-komga-frontend)
 power-user UI.
 
@@ -82,21 +83,53 @@ Each run writes `rating-audit.csv` (Komga title → matched Goodreads
 title/author/id, score, votes, bucket, confidence) so you can audit matches —
 start with `--dry-run` and skim it before writing anything.
 
+## Format classification
+
+`classify_formats.py` tags every series with its publication format — purely
+from Komga data (book count, page counts, title markers), no external API:
+
+- **`format:singles`** — multi-book series of periodical issues
+- **`format:tpb`** — trade-paperback volume series
+- **`format:omnibus`** — very thick collections or omnibus/compendium titles
+- **`format:oneshot`** — a single book under 90 pages
+- **`format:ogn`** — a single longer book (original graphic novel)
+- **`format:mixed`** — *additional* data-quality flag: floppies and trades
+  shelved in one series (cleanup candidates), written alongside the primary tag
+
+```bash
+uv run classify_formats.py --dry-run --limit 100   # classify + audit CSV, no writes
+uv run classify_formats.py                          # full pass (skips already-classified)
+uv run classify_formats.py --refresh                # re-classify tagged series too
+```
+
+It is a separate pass from the ratings backfill and safe to combine with it:
+each pass strips and rewrites only its own tag prefix, and the format pass
+never touches series links. Series with unusable page data (covers-only stubs,
+unanalyzed files) are left untagged rather than guessed. Audit CSV:
+`format-audit.csv`. Full decision table:
+[`docs/format-classifier-spec.md`](docs/format-classifier-spec.md).
+
 ## The convention (contract for clients)
 
-The `rating:<bucket>` tag + `★ … · Goodreads` link is a stable convention any
-Komga client can consume. The
+The `rating:<bucket>` tag + `★ … · Goodreads` link and the `format:<kind>`
+tag are stable conventions any Komga client can consume. The
 [`comics-komga-frontend`](https://github.com/perelin/comics-komga-frontend)
-parses it into a star display + Goodreads click-through. See
-[`docs/design-spec.md`](docs/design-spec.md) for the full design.
+parses the rating convention into a star display + Goodreads click-through
+(`format:*` support there is planned; native Komga tag filtering works today).
+See [`docs/design-spec.md`](docs/design-spec.md) and
+[`docs/format-classifier-spec.md`](docs/format-classifier-spec.md) for the
+full designs.
 
 ## Layout
 
 - `komga_ratings.py` — pure, dependency-free decision logic (bucketing, matching,
   confidence, idempotent metadata merge). Unit-tested.
 - `rate_comics.py` — uv single-file CLI: Komga + Goodreads I/O, main loop, audit CSV.
-- `test_komga_ratings.py` — pytest unit tests for the pure logic.
-- `docs/` — design spec + implementation plan.
+- `komga_formats.py` — pure format-classification logic (thresholds, markers,
+  prefix-scoped tag merge). Unit-tested.
+- `classify_formats.py` — uv single-file CLI for the format pass.
+- `test_komga_ratings.py`, `test_komga_formats.py` — pytest unit tests.
+- `docs/` — design specs, implementation plan, review notes.
 
 ## License
 
