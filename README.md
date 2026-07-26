@@ -121,11 +121,18 @@ filter + cleanup metadata. Background:
 The `rating:<bucket>` tag + `★ … · Goodreads` link and the `format:<kind>`
 tag are stable conventions any Komga client can consume. The
 [`comics-komga-frontend`](https://github.com/perelin/comics-komga-frontend)
-parses the rating convention into a star display + Goodreads click-through
-(`format:*` support there is planned; native Komga tag filtering works today).
-See [`docs/design-spec.md`](docs/design-spec.md) and
+consumes both: ratings as a star display + Goodreads click-through, formats as a
+Format filter, a card badge and a `format:mixed` cleanup list. Native Komga tag
+filtering works regardless. See [`docs/design-spec.md`](docs/design-spec.md) and
 [`docs/format-classifier-spec.md`](docs/format-classifier-spec.md) for the
-full designs.
+full designs — these two documents are the authority for the vocabulary, and
+clients are expected to point here rather than restate the tag lists.
+
+One consumer-side caveat worth knowing when writing tags: the frontend's rating
+filter enumerates the 0.05 buckets between its bounds as an OR of exact tag
+matches, so a **one-decimal** tag (`rating:3.8`, written by an older version of
+this tool) still displays a star but matches no rating bound. A `--refresh` run
+rewrites such tags to two decimals.
 
 ## Layout
 
