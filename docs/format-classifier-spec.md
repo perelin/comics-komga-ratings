@@ -153,8 +153,21 @@ the audit CSV records what was written.
 
 ## Frontend
 
-**Not free** (grill finding: the frontend hard-codes `rating:` parsing —
-`mapping.ts`, `filters.ts`). Until `comics-komga-frontend` learns the
-convention, `format:*` tags appear there as plain tag chips; native Komga tag
-filtering works immediately. Frontend support is tracked as follow-up work in
-that repo.
+**Shipped** (updated 2026-07-26). The grill finding F8 was that this was "not
+free" — `comics-komga-frontend` hard-coded `rating:` parsing in `mapping.ts` /
+`filters.ts`, so `format:*` would have shown up as plain tag chips. That
+follow-up has since landed in that repo:
+
+- `lib/komga/format.ts` — `parseFormat`, the `FormatKind` type, display labels,
+  and the invariants (at most one primary tag; `mixed` is a flag, never a
+  format; untagged series never match a format filter).
+- `lib/komga/filters.ts` — a Format facet (OR over the selected primary tags)
+  plus a separate "Mixed formats" toggle that maps to `/?mixed=true`, i.e. the
+  cleanup work list this spec's `format:mixed` flag exists for.
+- Series cards carry a format badge; the Series Detail stat band shows the
+  format, falling back to a pages-per-book heuristic only for untagged series.
+
+Native Komga tag filtering also still works, unchanged. The consumer side of
+the contract is recorded in that repo's `docs/design-spec.md`; **this document
+stays the authority for the vocabulary itself** — clients point here rather than
+restating the tag list.
