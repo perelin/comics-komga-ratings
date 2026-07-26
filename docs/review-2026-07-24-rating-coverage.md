@@ -178,14 +178,18 @@ zwei Konventionen (`rating:*`, `format:*`) → README + design-spec nachziehen.
 > - **M2:** „45 % → 66 %" ist eine definitorische Tag-Verschiebung — die 501
 >   angeblichen False-Positive-Check-Flags wurden nie auf Korrektheit gesampelt.
 > - **M6:** „keine Willkür-Volumes mehr" ist so nicht erreichbar. „Gesamtserie
->   vs. Arc" bleibt **auch mit dem Format-Klassifikator unentscheidbar**, und von
->   der Volume-Familien-Aggregation wird abgeraten (versteckt
->   Qualitätsdivergenz). Maßnahme 2 liefert also nicht den Rating-Gewinn, für den
->   sie gedacht war — der Format-Tag ist bestenfalls notwendiger Input.
+>   vs. Arc" bleibt **auch mit dem Format-Klassifikator unentscheidbar**, von der
+>   Volume-Familien-Aggregation wird abgeraten (versteckt Qualitätsdivergenz),
+>   und die Vol-1-Präferenz gilt nur bei positivem Gesamtserien-Signal, sonst
+>   `rating:check`.
 >
 > Nur **Maßnahme 2 ist umgesetzt** (auf Filtern/Cleanup verengt, siehe
 > [format-classifier-spec.md](format-classifier-spec.md)); 1 + 3 sind
 > zurückgestellt. Belastbare Zahlen erst nach der Ground-Truth-Stichprobe (M2).
+>
+> *Folgerung (nicht aus M6, sondern aus M6 + der Zurückstellung von Maßnahme 3):*
+> Maßnahme 2 liefert den Rating-Gewinn, für den sie gedacht war, nicht von sich
+> aus — der Format-Tag ist bestenfalls notwendiger Input.
 
 ## Methodik / Repro
 
