@@ -171,6 +171,26 @@ zwei Konventionen (`rating:*`, `format:*`) → README + design-spec nachziehen.
 **Erwartung nach 1–3:** saubere Ratings 45 % → ~66 %+, Gesamt-Coverage
 79 % → ~90 %+, Nomatch 21 % → < 10 %, keine Willkür-Volumes mehr.
 
+> **Einschränkung (nachgetragen, Stand Grill-Review).** Diese Prognose ist
+> **nicht belegt** und darf nicht als Zielwert zitiert werden:
+> - **M8:** Sie beruht auf n=40 ohne Konfidenzintervalle und setzt „Goodreads
+>   liefert ein Buch" mit „richtiges Buch" gleich.
+> - **M2:** „45 % → 66 %" ist eine definitorische Tag-Verschiebung — die 501
+>   angeblichen False-Positive-Check-Flags wurden nie auf Korrektheit gesampelt.
+> - **M6:** „keine Willkür-Volumes mehr" ist so nicht erreichbar. „Gesamtserie
+>   vs. Arc" bleibt **auch mit dem Format-Klassifikator unentscheidbar**, von der
+>   Volume-Familien-Aggregation wird abgeraten (versteckt Qualitätsdivergenz),
+>   und die Vol-1-Präferenz gilt nur bei positivem Gesamtserien-Signal, sonst
+>   `rating:check`.
+>
+> Nur **Maßnahme 2 ist umgesetzt** (auf Filtern/Cleanup verengt, siehe
+> [format-classifier-spec.md](format-classifier-spec.md)); 1 + 3 sind
+> zurückgestellt. Belastbare Zahlen erst nach der Ground-Truth-Stichprobe (M2).
+>
+> *Folgerung (nicht aus M6, sondern aus M6 + der Zurückstellung von Maßnahme 3):*
+> Maßnahme 2 liefert den Rating-Gewinn, für den sie gedacht war, nicht von sich
+> aus — der Format-Tag ist bestenfalls notwendiger Input.
+
 ## Methodik / Repro
 
 Ad-hoc-Skripte der Session (Komga-Tag-Sweep, Goodreads-Experiment,

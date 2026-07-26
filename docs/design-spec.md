@@ -1,8 +1,38 @@
 # Komga Ratings — Design Spec
 
 **Date:** 2026-06-01
-**Status:** Draft for review
-**Domain:** `applications/komga/`
+**Status:** Implemented; this document is the **v1 design record for the
+`rating:*` convention only** (see scope note).
+**Domain:** originally `applications/komga/`; now the standalone repo
+`comics-komga-ratings` — the `applications/komga/scripts/` paths below are
+historical.
+
+## Scope note (added 2026-07-24)
+
+The repo has since grown from a ratings backfiller into a **Komga metadata
+enricher with two independent tag conventions**:
+
+| Convention | Writer | Design doc |
+|---|---|---|
+| `rating:<bucket>` + `rating:check` + Goodreads weblink | `rate_comics.py` / `komga_ratings.py` | this document |
+| `format:<kind>` + `format:mixed` flag | `classify_formats.py` / `komga_formats.py` | [format-classifier-spec.md](format-classifier-spec.md) |
+
+The two passes are deliberately decoupled: each strips and rewrites **only its
+own tag prefix**, and the format pass sends no `links` field, so neither can
+destroy the other's data (grill finding F1). The format pass also runs its own
+skip gate instead of riding `already_rated()`, which would have skipped ~79 % of
+series (F2). Format classification needs no external API.
+
+Two corrections to the design below, from later work:
+
+- **§3 quality threshold:** the shipped default is `--min-votes 25`
+  (`rate_comics.py`), not the 10 specified here; 10 was the v1 value.
+- **§2 matching** is unchanged in code, but its known weaknesses are documented
+  in [review-2026-07-24-rating-coverage.md](review-2026-07-24-rating-coverage.md)
+  (arbitrary volume choice, over-aggressive `rating:check`, nomatch causes). The
+  proposed fixes are **deferred** — see M1–M8 in
+  [plan-review-2026-07-24-grill.md](plan-review-2026-07-24-grill.md) for the
+  prerequisites each one needs.
 
 ## Goal
 

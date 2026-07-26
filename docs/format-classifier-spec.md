@@ -13,6 +13,34 @@ filtered by it — e.g. "show me only complete trades, not floppy runs". Pure
 Komga-side classification: book count, page counts, title markers. No external
 API, no Goodreads.
 
+### Why this exists (origin motivation, and why the goal narrowed)
+
+The classifier was not conceived as a filter feature. It comes out of the
+rating-coverage session as **Maßnahme 2**: knowing a series' format was meant to
+enable *format-specific rating matching* — a floppy run, its TPB volumes and an
+omnibus of the same work need different Goodreads queries, and Befund 4 there
+traced concrete mis-ratings to exactly that confusion (`28 Days Later` tagged
+with Vol. 4's rating instead of Vol. 1's).
+
+Two things happened on the way to the shipped artifact, so this spec's Goal is
+narrower than the motivation:
+
+1. **The consuming step is deferred.** Maßnahme 3 (format-specific matching) is
+   `zurückgestellt` pending eight prerequisites (M1–M8 in the grill review),
+   above all a ground-truth sample of the `rating:check` flags. The ratings
+   pipeline therefore does **not** read `format:*` today.
+2. **The premise is partly refuted.** Grill finding **M6** holds that "whole
+   series vs. single arc" stays undecidable *even with* the classifier, and
+   advises against volume-family aggregation. So the format tag is a necessary
+   input at best, not the fix for the mis-ratings that motivated it.
+
+What shipped is consequently scoped to filtering and cleanup — genuinely useful
+on its own (the `format:mixed` flag drove the mixed-series cleanup), but not yet
+the rating improvement that prompted it. Sources:
+[review-2026-07-24-rating-coverage.md](review-2026-07-24-rating-coverage.md)
+(Befund 4 + 5, Maßnahmenplan 2 + 3) and
+[plan-review-2026-07-24-grill.md](plan-review-2026-07-24-grill.md) (F2, M6).
+
 ## Tag convention (contract for clients)
 
 One **primary** tag per series, mutually exclusive:
