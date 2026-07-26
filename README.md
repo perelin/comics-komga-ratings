@@ -131,8 +131,11 @@ clients are expected to point here rather than restate the tag lists.
 One consumer-side caveat worth knowing when writing tags: the frontend's rating
 filter enumerates the 0.05 buckets between its bounds as an OR of exact tag
 matches, so a **one-decimal** tag (`rating:3.8`, written by an older version of
-this tool) still displays a star but matches no rating bound. A `--refresh` run
-rewrites such tags to two decimals.
+this tool) still displays a star but matches no rating bound. Re-rating such a
+series writes the two-decimal form (`rating:3.80`) — but note there is no
+per-series target: `--refresh` re-queries Goodreads for *every* already-rated
+series, so these tags realistically get fixed as a by-product of the next full
+refresh rather than on their own.
 
 ## Layout
 
