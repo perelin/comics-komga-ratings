@@ -109,6 +109,13 @@ unanalyzed files) are left untagged rather than guessed. Audit CSV:
 `format-audit.csv`. Full decision table:
 [`docs/format-classifier-spec.md`](docs/format-classifier-spec.md).
 
+Why it exists: the classifier came out of a rating-coverage review — format was
+meant to inform *format-specific* Goodreads matching, since a floppy run and its
+TPB volumes match differently. That consumer step is still deferred, so the
+ratings pass does not read `format:*` today and these tags stand on their own as
+filter + cleanup metadata. Background:
+[`docs/review-2026-07-24-rating-coverage.md`](docs/review-2026-07-24-rating-coverage.md).
+
 ## The convention (contract for clients)
 
 The `rating:<bucket>` tag + `★ … · Goodreads` link and the `format:<kind>`
