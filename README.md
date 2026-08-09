@@ -82,9 +82,15 @@ marked `rating:nomatch` — much cheaper than a full `--refresh`), `--ntfy`
 (optional [ntfy](https://ntfy.sh) URL for a run-summary push).
 
 Series titles are normalised before querying: trailing parentheticals like
-`(TPB)`, `(2014)`, or `(6 issues)` are stripped iteratively, because Goodreads'
-autocomplete returns zero candidates for queries containing word/year
-parentheticals. The same normalisation feeds title similarity during matching.
+`(TPB)`, `(2014)`, or `(6 issues)` **and** trailing edition markers like
+`Omnibus`, `Deluxe Edition`, or `Complete Collection` are stripped iteratively,
+because Goodreads' autocomplete returns zero candidates for queries containing
+either. The same normalisation feeds title similarity during matching. The
+edition-word list is a curated constant (`EDITION_SUFFIX_WORDS` in
+`komga_ratings.py`) — when a nomatch audit reveals a new pattern, add the word
+there plus a test. If a title+author query returns zero candidates, the lookup
+retries once title-only (a wrong writer credit can kill autocomplete too);
+author matching still gates confidence as usual.
 
 Each run writes `rating-audit.csv` (Komga title → matched Goodreads
 title/author/id, score, votes, bucket, confidence) so you can audit matches —

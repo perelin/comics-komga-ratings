@@ -6,6 +6,20 @@ RATING_TAG_PREFIX = "rating:"
 CHECK_TAG = "rating:check"
 NOMATCH_TAG = "rating:nomatch"
 
+# Curated list of edition-marker words: when they trail a series title, they
+# poison the Goodreads autocomplete query ('Deadly Class: The Deluxe Edition'
+# -> 0 candidates, 'Deadly Class' -> 13k-vote hit). Maintained reactively:
+# when the weekly refresh's nomatch audit shows a new pattern, add the word
+# here plus a test in test_komga_ratings.py. Kept in code on purpose — at this
+# size a config file would be overhead without benefit.
+EDITION_SUFFIX_WORDS = frozenset({
+    "tpb", "tpbs", "hc", "hardcover", "paperback",
+    "omnibus", "compendium", "deluxe", "oversized", "definitive",
+    "complete", "collected", "collection", "collections",
+    "edition", "editions", "library", "classic",
+    "the",  # only ever stripped when trailing after other suffix words
+})
+
 
 def rating_bucket_tag(avg: float) -> str:
     """Round avg rating to nearest 0.05, e.g. 4.13 -> 'rating:4.15'.
@@ -28,18 +42,26 @@ def format_votes(n: int) -> str:
 
 
 def norm_title(title: str) -> str:
-    """Strip trailing parenthetical annotations from a series title, iteratively.
+    """Strip trailing annotations from a series title that poison the Goodreads
+    autocomplete query, iteratively:
 
-    'The Incal (TPB) (2014) (6 issues)' -> 'The Incal'. Goodreads' autocomplete
-    returns ZERO candidates for queries with word/year parentheticals; in this
-    library no parenthetical is ever part of the work's actual title, so all
-    trailing ones are safe to drop. Internal parentheticals stay untouched.
+    - parentheticals: 'The Incal (TPB) (2014) (6 issues)' -> 'The Incal'
+    - edition-suffix words: 'Deadly Class: The Deluxe Edition' -> 'Deadly Class'
+      (see EDITION_SUFFIX_WORDS), plus any ':'/'-' left dangling by the strip
+
+    Goodreads returns ZERO candidates for queries carrying either; in this
+    library no parenthetical or trailing edition marker is ever part of the
+    work's actual title. Internal parentheticals/words stay untouched.
     Never returns empty: if stripping would consume the whole title, the
     original is returned.
     """
     result = (title or "").strip()
     while True:
         stripped = re.sub(r"\s*\([^()]*\)\s*$", "", result)
+        words = stripped.split()
+        if words and words[-1].lower().strip(".,") in EDITION_SUFFIX_WORDS:
+            stripped = " ".join(words[:-1])
+        stripped = stripped.rstrip(" :-–,")
         if stripped == result:
             break
         result = stripped

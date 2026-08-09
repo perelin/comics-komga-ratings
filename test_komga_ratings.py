@@ -93,6 +93,30 @@ def test_norm_title_untouched_plain():
     assert norm_title("Saga") == "Saga"
 
 
+def test_norm_title_strips_edition_suffix_words():
+    assert norm_title("Saga Deluxe Edition") == "Saga"
+    assert norm_title("We Stand On Guard Deluxe") == "We Stand On Guard"
+    assert norm_title("Calvin and Hobbes Complete Collection") == "Calvin and Hobbes"
+    assert norm_title("Invincible Universe Compendium") == "Invincible Universe"
+    assert norm_title("B.P.R.D. Omnibus") == "B.P.R.D."
+    assert norm_title("Eternal Warrior Classic Omnibus") == "Eternal Warrior"
+
+
+def test_norm_title_strips_dangling_colon_after_suffix():
+    assert norm_title("Deadly Class: The Deluxe Edition") == "Deadly Class"
+    assert norm_title("Alex + Ada (TPB)") == "Alex + Ada"
+
+
+def test_norm_title_keeps_internal_edition_words():
+    # 'Complete' mid-title must survive
+    assert norm_title("The Complete Warren Ellis Run Extra") == "The Complete Warren Ellis Run Extra"
+
+
+def test_norm_title_suffix_never_returns_empty():
+    assert norm_title("Omnibus") == "Omnibus"
+    assert norm_title("The Complete Collection") == "The Complete Collection"
+
+
 def test_title_similarity_normalises_annotations():
     # '(TPB) (2014)' must not dilute similarity against the clean GR title
     assert title_similarity("The Incal (TPB) (2014) (6 issues)", "The Incal") == 1.0

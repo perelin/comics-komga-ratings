@@ -145,8 +145,14 @@ def process_series(client, base, key, series, *, min_votes, dry_run, sleep_s=0.0
     title = md["title"]
     author = first_book_author(client, base, key, sid)
     # Query with the normalised title: Goodreads' autocomplete returns zero
-    # candidates when the query contains a word/year parenthetical like '(TPB)'.
+    # candidates when the query contains a word/year parenthetical like '(TPB)'
+    # or a trailing edition marker like 'Deluxe Edition'.
     candidates = goodreads_lookup(client, norm_title(title), author, sleep_s=sleep_s)
+    if not candidates and author:
+        # A wrong/too-narrow author can also kill autocomplete ('Alex + Ada
+        # Joshua Luna' -> 0, 'Alex + Ada' -> 9k-vote hit). Retry title-only;
+        # pick_best still requires an author match for high confidence.
+        candidates = goodreads_lookup(client, norm_title(title), "", sleep_s=sleep_s)
     best, confidence = pick_best(candidates, title, author, min_votes)
 
     row = {f: "" for f in AUDIT_FIELDS}
