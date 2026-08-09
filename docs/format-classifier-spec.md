@@ -100,6 +100,7 @@ Single-book series (page count *p*):
 | p ≥ 400 | `format:omnibus` |
 | 90 ≤ p < 400, volume marker in title | `format:tpb` |
 | 90 ≤ p < 400, no marker | `format:ogn` |
+| p < 90, TPB marker in series title | `format:tpb` |
 | p < 90 | `format:oneshot` |
 
 Multi-book series (median *m* of usable page counts):
@@ -108,7 +109,15 @@ Multi-book series (median *m* of usable page counts):
 |---|---|
 | m ≥ 400 | `format:omnibus` |
 | 90 ≤ m < 400 | `format:tpb` |
+| m < 90, TPB marker in series title | `format:tpb` |
 | m < 90 | `format:singles` |
+
+**TPB marker** (P2L-276): an explicit `TPB` / `trade paperback` in the
+*series* title beats the page median — European albums (`The Incal (TPB)`,
+48–60 p. per book) are collected editions, not singles. Deliberately much
+narrower than the single-book volume marker: `Vol.`/`Book One` must NOT
+count here, because US relaunches are named `... Vol. 3 (2014)` and are
+still singles runs.
 
 Mixed flag (multi-book only): any usable book < 50 p. **and** any ≥ 110 p.
 → append `format:mixed`. Anniversary double issues (~64–100 p.) deliberately

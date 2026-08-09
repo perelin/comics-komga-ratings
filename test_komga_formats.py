@@ -83,6 +83,32 @@ def test_tpb_volume_series():
                            [160, 152, 144]) == TPB_TAG
 
 
+def test_tpb_marker_in_series_title_beats_page_median():
+    # European albums: 48-60 p. per book, but the series title says TPB
+    assert classify_format("The Incal (TPB) (2014) (6 issues)",
+                           [f"Book {i}" for i in range(1, 7)],
+                           [56, 56, 60, 48, 56, 56]) == TPB_TAG
+    assert classify_format("Before the Incal (TPB)", ["1", "2"],
+                           [52, 52]) == TPB_TAG
+
+
+def test_single_thin_book_with_tpb_series_marker_is_tpb():
+    assert classify_format("Final Incal (TPB)", ["Final Incal"], [60]) == TPB_TAG
+
+
+def test_relaunch_volume_naming_stays_singles():
+    # US relaunches are named "... Vol. 3" but are still singles runs —
+    # the broad volume marker must NOT flip a multi-book floppy series
+    assert classify_format("The Amazing Spider-Man Vol. 3 (2014)",
+                           [f"#{i}" for i in range(1, 11)],
+                           [22] * 10) == SINGLES_TAG
+
+
+def test_tpb_marker_does_not_beat_omnibus_median():
+    assert classify_format("Whatever (TPB)", ["1", "2", "3"],
+                           [450, 480, 500]) == OMNIBUS_TAG
+
+
 def test_thick_volume_series_is_omnibus():
     assert classify_format("The Walking Dead Compendium", ["One", "Two"],
                            [1088, 1068]) == OMNIBUS_TAG  # marker AND pages

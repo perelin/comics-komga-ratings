@@ -102,7 +102,8 @@ start with `--dry-run` and skim it before writing anything.
 from Komga data (book count, page counts, title markers), no external API:
 
 - **`format:singles`** — multi-book series of periodical issues
-- **`format:tpb`** — trade-paperback volume series
+- **`format:tpb`** — trade-paperback volume series, incl. series with an
+  explicit `TPB` marker in the title (European albums under the page threshold)
 - **`format:omnibus`** — very thick collections or omnibus/compendium titles
 - **`format:oneshot`** — a single book under 90 pages
 - **`format:ogn`** — a single longer book (original graphic novel)
@@ -118,7 +119,10 @@ uv run classify_formats.py --refresh                # re-classify tagged series 
 It is a separate pass from the ratings backfill and safe to combine with it:
 each pass strips and rewrites only its own tag prefix, and the format pass
 never touches series links. Series with unusable page data (covers-only stubs,
-unanalyzed files) are left untagged rather than guessed. Audit CSV:
+unanalyzed files) are left untagged rather than guessed. Books sitting in
+Komga's trash are excluded (`deleted=false`), so a `--refresh` no longer
+re-derives medians from tombstones — emptying the trash first is still good
+hygiene, but no longer load-bearing. Audit CSV:
 `format-audit.csv`. Full decision table:
 [`docs/format-classifier-spec.md`](docs/format-classifier-spec.md).
 

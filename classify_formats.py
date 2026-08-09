@@ -41,13 +41,16 @@ from rate_comics import iter_series, load_env
 
 def series_books(client: httpx.Client, base: str, key: str,
                  series_id: str) -> tuple[list[str], list[int | None]]:
-    """All book titles + page counts of a series (paginated)."""
+    """All book titles + page counts of a series (paginated). deleted=false
+    keeps books sitting in Komga's trash out of the median — without it a
+    --refresh re-derives page counts from tombstones and pushes freshly
+    split series back to format:mixed."""
     titles: list[str] = []
     pages: list[int | None] = []
     page = 0
     while True:
         r = client.get(f"{base}/api/v1/series/{series_id}/books",
-                       params={"size": 200, "page": page,
+                       params={"size": 200, "page": page, "deleted": "false",
                                "sort": "metadata.numberSort,asc"},
                        headers={"X-API-Key": key})
         r.raise_for_status()

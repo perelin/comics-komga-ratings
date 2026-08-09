@@ -5,8 +5,10 @@ Classifies a series into one primary format tag from Komga-side data only
 
     format:singles   multi-book series of periodical issues (median < 90 p.;
                      includes prestige issues and European albums)
-    format:tpb       trade-paperback volumes (median 90-399 p.), or a single
-                     book whose title carries a volume marker
+    format:tpb       trade-paperback volumes (median 90-399 p.), a single
+                     book whose title carries a volume marker, or any series
+                     with an explicit TPB marker in its title (European
+                     albums: "The Incal (TPB)" at 48-60 p. per book)
     format:omnibus   very thick books (>= 400 p.) or an omnibus title marker
     format:oneshot   a single book under 90 p.
     format:ogn       a single 90-399 p. book without a volume marker
@@ -47,6 +49,11 @@ _OMNIBUS_MARKER = re.compile(
 _VOLUME_MARKER = re.compile(
     r"\bvol(?:ume)?\b\.?|\btpb?\b|\bbook\s+(?:\d+|one|two|three)\b",
     re.IGNORECASE)
+# Narrow marker for the SERIES title of multi-book series: only an explicit
+# TPB/trade-paperback label beats the page median there. The broad
+# _VOLUME_MARKER must NOT be used for this — US relaunches are named
+# "... Vol. 3 (2014)" and are still singles runs.
+_TPB_MARKER = re.compile(r"\btpb\b|\btrade\s+paperbacks?\b", re.IGNORECASE)
 
 
 def valid_pages(page_counts: list[int | None]) -> list[int]:
@@ -81,12 +88,14 @@ def classify_format(series_title: str, book_titles: list[str],
         if p >= SINGLES_MAX:
             titled = f"{series_title} {book_titles[0] if book_titles else ''}"
             return TPB_TAG if _VOLUME_MARKER.search(titled) else OGN_TAG
+        if _TPB_MARKER.search(series_title or ""):
+            return TPB_TAG
         return ONESHOT_TAG
 
     m = median(pages)
     if m >= OMNIBUS_MIN:
         return OMNIBUS_TAG
-    if m >= SINGLES_MAX:
+    if m >= SINGLES_MAX or _TPB_MARKER.search(series_title or ""):
         return TPB_TAG
     return SINGLES_TAG
 
