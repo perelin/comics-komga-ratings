@@ -16,6 +16,7 @@ Usage:
     uv run rate_comics.py --limit 100               # write first 100
     uv run rate_comics.py                           # full backfill (skips already-rated)
     uv run rate_comics.py --refresh                 # re-rate already-rated series too
+    uv run rate_comics.py --retry-nomatch           # retry only rating:nomatch series
 """
 from __future__ import annotations
 
@@ -36,6 +37,7 @@ from komga_ratings import (
     extract_writer,
     is_thin_match,
     merge_metadata,
+    norm_title,
     pick_best,
     should_notify,
 )
@@ -127,6 +129,10 @@ def already_rated(series: dict) -> bool:
                for t in series["metadata"].get("tags", []))
 
 
+def has_nomatch(series: dict) -> bool:
+    return NOMATCH_TAG in series["metadata"].get("tags", [])
+
+
 AUDIT_FIELDS = ["series_id", "komga_title", "komga_author", "gr_title",
                 "gr_author", "gr_book_id", "avg_rating", "votes", "bucket_tags",
                 "confidence", "action"]
@@ -138,7 +144,9 @@ def process_series(client, base, key, series, *, min_votes, dry_run, sleep_s=0.0
     md = series["metadata"]
     title = md["title"]
     author = first_book_author(client, base, key, sid)
-    candidates = goodreads_lookup(client, title, author, sleep_s=sleep_s)
+    # Query with the normalised title: Goodreads' autocomplete returns zero
+    # candidates when the query contains a word/year parenthetical like '(TPB)'.
+    candidates = goodreads_lookup(client, norm_title(title), author, sleep_s=sleep_s)
     best, confidence = pick_best(candidates, title, author, min_votes)
 
     row = {f: "" for f in AUDIT_FIELDS}
@@ -195,6 +203,8 @@ def main() -> None:
     ap.add_argument("--limit", type=int, default=None, help="max series to process")
     ap.add_argument("--dry-run", action="store_true", help="match + audit only, no writes")
     ap.add_argument("--refresh", action="store_true", help="re-rate already-rated series")
+    ap.add_argument("--retry-nomatch", action="store_true",
+                    help="also retry series marked rating:nomatch (cheaper than --refresh)")
     ap.add_argument("--min-votes", type=int, default=25, help="min Goodreads ratings (default 25)")
     ap.add_argument("--sleep", type=float, default=1.0, help="seconds between Goodreads calls")
     ap.add_argument("--audit", default=str(Path(__file__).with_name("rating-audit.csv")),
@@ -216,7 +226,8 @@ def main() -> None:
         for series in iter_series(client, base, key):
             if args.limit is not None and processed >= args.limit:
                 break
-            if already_rated(series) and not args.refresh:
+            if (already_rated(series) and not args.refresh
+                    and not (args.retry_nomatch and has_nomatch(series))):
                 counts["skipped:already-rated"] += 1
                 continue
             try:

@@ -27,6 +27,25 @@ def format_votes(n: int) -> str:
     return f"{round(n / 1000)}k"
 
 
+def norm_title(title: str) -> str:
+    """Strip trailing parenthetical annotations from a series title, iteratively.
+
+    'The Incal (TPB) (2014) (6 issues)' -> 'The Incal'. Goodreads' autocomplete
+    returns ZERO candidates for queries with word/year parentheticals; in this
+    library no parenthetical is ever part of the work's actual title, so all
+    trailing ones are safe to drop. Internal parentheticals stay untouched.
+    Never returns empty: if stripping would consume the whole title, the
+    original is returned.
+    """
+    result = (title or "").strip()
+    while True:
+        stripped = re.sub(r"\s*\([^()]*\)\s*$", "", result)
+        if stripped == result:
+            break
+        result = stripped
+    return result if result else (title or "").strip()
+
+
 def _tokens(name: str) -> set[str]:
     return {t for t in re.split(r"[^a-z0-9]+", (name or "").lower()) if len(t) > 2}
 
@@ -46,8 +65,10 @@ def author_matches(komga_author: str, gr_author: str) -> bool:
 
 
 def title_similarity(a: str, b: str) -> float:
-    """Jaccard token overlap of two titles, 0.0..1.0."""
-    ta, tb = _tokens(a), _tokens(b)
+    """Jaccard token overlap of two titles, 0.0..1.0. Both sides are normalised
+    via norm_title() so a Komga annotation like '(TPB) (2014)' doesn't dilute
+    the similarity against the clean Goodreads title."""
+    ta, tb = _tokens(norm_title(a)), _tokens(norm_title(b))
     if not ta or not tb:
         return 0.0
     return len(ta & tb) / len(ta | tb)

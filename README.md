@@ -69,6 +69,7 @@ uv run rate_comics.py --dry-run --limit 100   # match + audit CSV, no writes
 uv run rate_comics.py --limit 100             # write first 100
 uv run rate_comics.py                         # full backfill (skips already-rated)
 uv run rate_comics.py --refresh               # re-rate already-rated series too
+uv run rate_comics.py --retry-nomatch         # retry only rating:nomatch series
 
 # unit tests
 uv run --with pytest pytest test_komga_ratings.py -v
@@ -76,8 +77,14 @@ uv run --with pytest pytest test_komga_ratings.py -v
 
 Flags: `--min-votes` (default **25** — minimum Goodreads ratings before a series
 is rated), `--sleep` (throttle between Goodreads calls), `--audit` (CSV path),
-`--dry-run`, `--limit`, `--refresh`, `--ntfy` (optional [ntfy](https://ntfy.sh)
-URL for a run-summary push).
+`--dry-run`, `--limit`, `--refresh`, `--retry-nomatch` (re-query only series
+marked `rating:nomatch` — much cheaper than a full `--refresh`), `--ntfy`
+(optional [ntfy](https://ntfy.sh) URL for a run-summary push).
+
+Series titles are normalised before querying: trailing parentheticals like
+`(TPB)`, `(2014)`, or `(6 issues)` are stripped iteratively, because Goodreads'
+autocomplete returns zero candidates for queries containing word/year
+parentheticals. The same normalisation feeds title similarity during matching.
 
 Each run writes `rating-audit.csv` (Komga title → matched Goodreads
 title/author/id, score, votes, bucket, confidence) so you can audit matches —

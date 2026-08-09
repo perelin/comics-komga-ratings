@@ -9,6 +9,7 @@ from komga_ratings import (
     is_thin_match,
     merge_metadata,
     NOMATCH_TAG,
+    norm_title,
     pick_best,
     rating_bucket_tag,
     should_notify,
@@ -58,6 +59,43 @@ def test_author_matches_token_overlap():
     assert author_matches("Brian K. Vaughan", "Brian K Vaughan") is True
     assert author_matches("Alan Moore", "Geoff Johns") is False
     assert author_matches("", "Geoff Johns") is False
+
+
+def test_norm_title_strips_single_trailing_parenthetical():
+    assert norm_title("Chew (TPB)") == "Chew"
+    assert norm_title("Before Watchmen: Nite Owl (2012)") == "Before Watchmen: Nite Owl"
+
+
+def test_norm_title_strips_multiple_trailing_parentheticals():
+    assert norm_title("The Incal (TPB) (2014) (6 issues)") == "The Incal"
+    assert norm_title("Invincible Universe (TPB) (2)") == "Invincible Universe"
+
+
+def test_norm_title_number_disambiguator():
+    assert norm_title("52 (4)") == "52"
+
+
+def test_norm_title_keeps_internal_parentheticals():
+    assert norm_title("Batman (something) Returns") == "Batman (something) Returns"
+
+
+def test_norm_title_never_returns_empty():
+    assert norm_title("(TPB)") == "(TPB)"
+    assert norm_title("") == ""
+
+
+def test_norm_title_idempotent():
+    once = norm_title("The Incal (TPB) (2014) (6 issues)")
+    assert norm_title(once) == once
+
+
+def test_norm_title_untouched_plain():
+    assert norm_title("Saga") == "Saga"
+
+
+def test_title_similarity_normalises_annotations():
+    # '(TPB) (2014)' must not dilute similarity against the clean GR title
+    assert title_similarity("The Incal (TPB) (2014) (6 issues)", "The Incal") == 1.0
 
 
 def test_title_similarity():
