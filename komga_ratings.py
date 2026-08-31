@@ -96,26 +96,58 @@ def title_similarity(a: str, b: str) -> float:
     return len(ta & tb) / len(ta | tb)
 
 
+# Garbage guard: below this title similarity (Jaccard of >2-char tokens) a
+# candidate is considered a wrong book even if it passes min_votes — better
+# unrated/nomatch than a confidently wrong rating + link (e.g. 'Crisis (1991)'
+# -> 'Hillbilly Elegy', 'Omni (2019)' -> 'Wool Omnibus'). Value chosen from the
+# 2026-08-31 live experiment (228-series sample, experiment_floor.py): correct
+# picks sit at >= 0.2, known garbage at ~0.0-0.17.
+SIM_FLOOR = 0.2
+# Grey zone between guard and confidence: picks at 0.2-0.34 similarity are
+# written but always flagged rating:check. Live case that forced this tier:
+# 'Batman (2011)' -> 'All-Star Batman by Scott Snyder' scores exactly 0.2 AND
+# matches the author (Snyder) — a franchise-prefix wrong book that must not
+# pass as high confidence (the M3 trap from plan-review-2026-07-24-grill.md).
+SIM_CONF_FLOOR = 0.34
+
+
 def pick_best(candidates: list[dict], komga_title: str, komga_author: str,
-              min_votes: int) -> tuple[dict | None, str]:
+              min_votes: int, sim_floor: float = SIM_FLOOR,
+              sim_conf_floor: float = SIM_CONF_FLOOR) -> tuple[dict | None, str]:
     """Choose the best Goodreads candidate for a series.
 
-    Returns (best, confidence). best is None if nothing meets min_votes.
-    confidence is 'high' when an author-name match was found, else 'low'.
-    Selection: among author-matching candidates (or all eligible if none match),
-    maximise title similarity, tie-break on ratingsCount.
+    Returns (best, confidence). best is None if nothing meets min_votes, or
+    when the winner's title similarity is below sim_floor (garbage guard:
+    unrated beats wrongly rated).
+
+    Selection is similarity-first: max (title_similarity, author-match, votes)
+    over ALL eligible candidates. The author match no longer filters the pool —
+    a single shared author token used to let a 0-vote duplicate listing beat a
+    693-vote exact-title hit; now it only breaks ties among equally similar
+    candidates and sets the returned confidence. Titles with no judgeable
+    tokens (short/acronym titles like 'FF', '52', 'X') skip the guard (nothing
+    to judge) and always return low confidence so they land in rating:check.
     """
     eligible = [c for c in candidates if int(c.get("ratingsCount") or 0) >= min_votes]
     if not eligible:
         return None, "low"
-    author_hits = [c for c in eligible
-                   if author_matches(komga_author, (c.get("author") or {}).get("name", ""))]
-    pool = author_hits or eligible
-    confidence = "high" if author_hits else "low"
-    best = max(pool, key=lambda c: (
-        title_similarity(komga_title, c.get("bookTitleBare") or c.get("title") or ""),
+
+    def _gr_title(c: dict) -> str:
+        return c.get("bookTitleBare") or c.get("title") or ""
+
+    best = max(eligible, key=lambda c: (
+        title_similarity(komga_title, _gr_title(c)),
+        author_matches(komga_author, (c.get("author") or {}).get("name", "")),
         int(c.get("ratingsCount") or 0),
     ))
+    if not _tokens(norm_title(komga_title)):
+        return best, "low"  # similarity cannot judge acronyms — flag for review
+    sim = title_similarity(komga_title, _gr_title(best))
+    if sim < sim_floor:
+        return None, "low"
+    confidence = "high" if (
+        author_matches(komga_author, (best.get("author") or {}).get("name", ""))
+        and sim >= sim_conf_floor) else "low"
     return best, confidence
 
 

@@ -144,10 +144,81 @@ def test_pick_best_prefers_author_match_high_confidence():
     assert conf == "high"
 
 
-def test_pick_best_falls_back_low_confidence_when_no_author_match():
-    cands = [_cand("Some Volume", "Geoff Johns", 4946)]
+def test_pick_best_author_token_cannot_beat_better_title():
+    # regression (live data, Abe Sapien): a 0-vote duplicate listing sharing one
+    # author token used to win via the author-priority pool — similarity first now
+    cands = [
+        _cand("Abe Sapien, Vol. 3: Dark and Terrible & The New Race of Man",
+              "Guy Davis", 693),
+        _cand("[Abe Sapien Volume 3: Dark and Terrible and the New Race of Man] "
+              "[Author: John Arcudi] published on", "John Arcudi", 0),
+    ]
+    best, conf = pick_best(cands, "Abe Sapien - Dark and Terrible and the New Race of Man",
+                           "John Arcudi", min_votes=0)
+    assert best["ratingsCount"] == 693
+    assert conf == "low"  # author of the pick does not match
+
+
+def test_pick_best_correct_thin_edition_beats_wrong_popular_book():
+    # regression (live data, Foul Play): the right edition (14 votes) must win
+    # over a 25-vote wrong-title book once min_votes allows it
+    cands = [
+        _cand("Foul Play And Other Stories", "Al Feldstein", 14),
+        _cand("[(Oxford Progressive English Readers: The Merchant of Venice "
+              "and Other Stories)] [Author: David Foulds] published on",
+              "William Shakespeare", 25),
+    ]
+    best, conf = pick_best(cands, "Foul Play and Other Stories",
+                           "Al Feldstein", min_votes=10)
+    assert best["author"]["name"] == "Al Feldstein"
+    assert conf == "high"
+
+
+def test_pick_best_garbage_guard_natches_zero_similarity_winner():
+    # regression (live data, Omni -> Wool Omnibus): enough votes but wrong book
+    cands = [_cand("Wool Omnibus", "Hugh Howey", 291368)]
+    best, conf = pick_best(cands, "Omni", "Devin Grayson", min_votes=25)
+    assert best is None
+    assert conf == "low"
+
+
+def test_pick_best_guard_passes_at_floor():
+    # 'Maus - A Survivor's Tale' vs 'The Complete Maus' scores exactly 0.2:
+    # written, but grey-zone similarity never counts as high confidence
+    cands = [_cand("The Complete Maus", "Art Spiegelman", 264000)]
+    best, conf = pick_best(cands, "Maus - A Survivor's Tale",
+                           "Art Spiegelman", min_votes=25)
+    assert best is not None
+    assert conf == "low"  # sim < SIM_CONF_FLOOR -> rating:check, even with author match
+
+
+def test_pick_best_grey_zone_author_match_still_flagged():
+    # regression (live data, Batman (2011) -> All-Star Batman): franchise-prefix
+    # book at sim 0.2 with a matching author must not pass as high confidence
+    cands = [_cand("All-Star Batman by Scott Snyder: The Deluxe Edition",
+                   "Scott Snyder", 79)]
+    best, conf = pick_best(cands, "Batman (2011)", "Scott Snyder", min_votes=10)
+    assert best is not None
+    assert conf == "low"
+
+
+def test_pick_best_partial_overlap_no_author_match_still_low_confidence():
+    cands = [_cand("Aquaman Vol. 3", "Geoff Johns", 4946)]
     best, conf = pick_best(cands, "Aquaman", "Andy Lanning", min_votes=10)
     assert best["author"]["name"] == "Geoff Johns"
+    assert conf == "low"
+
+
+def test_pick_best_no_judgeable_tokens_skips_guard_and_flags_low():
+    # 'FF' tokenises to nothing: similarity cannot judge, so pick by author/votes
+    # but never claim high confidence (forces rating:check)
+    cands = [
+        _cand("FF, Vol. 1", "Matt Fraction", 2000),
+        _cand("Green Lantern Vol. 1: Sinestro", "Geoff Johns", 5000),
+    ]
+    best, conf = pick_best(cands, "FF (2011) (23 issues)",
+                           "Matt Fraction", min_votes=10)
+    assert best["author"]["name"] == "Matt Fraction"
     assert conf == "low"
 
 
