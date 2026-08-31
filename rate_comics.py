@@ -17,12 +17,15 @@ Usage:
     uv run rate_comics.py                           # full backfill (skips already-rated)
     uv run rate_comics.py --refresh                 # re-rate already-rated series too
     uv run rate_comics.py --retry-nomatch           # retry only rating:nomatch series
+    uv run rate_comics.py --retry-check             # re-rate only rating:check-flagged series
+    uv run rate_comics.py --ids suspects.txt        # re-rate exactly these series (dry-run first!)
 """
 from __future__ import annotations
 
 import argparse
 import csv
 import os
+import random
 import sys
 import time
 from pathlib import Path
@@ -30,6 +33,7 @@ from pathlib import Path
 import httpx
 
 from komga_ratings import (
+    CHECK_TAG,
     NOMATCH_TAG,
     RATING_TAG_PREFIX,
     build_goodreads_link,
@@ -46,6 +50,18 @@ GR_AUTOCOMPLETE = "https://www.goodreads.com/book/auto_complete"
 GR_BASE = "https://www.goodreads.com"
 UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/120.0 Safari/537.36")
+
+# Responses that mean "Cloudflare is challenging us" (or we should ease off):
+# 202 challenge interstitial, 403/429/503 soft blocks. 202 is 2xx, so
+# raise_for_status() does NOT catch it — without explicit handling the
+# challenge HTML would swallow into a false rating:nomatch.
+BLOCK_STATUSES = frozenset({202, 403, 429, 503})
+MAX_ATTEMPTS = 4          # per query: 1 normal + 3 backoff retries
+CONSECUTIVE_ERROR_ABORT = 5  # abort the run after this many series erroring in a row
+
+
+class GoodreadsBlocked(RuntimeError):
+    """Cloudflare challenge persisted through all backoff retries."""
 
 
 def load_env() -> tuple[str, str]:
@@ -88,22 +104,46 @@ def first_book_author(client: httpx.Client, base: str, key: str, series_id: str)
 
 
 def goodreads_lookup(client: httpx.Client, title: str, author: str,
-                     sleep_s: float = 0.0) -> list[dict]:
-    """Query Goodreads auto_complete. Returns the candidate list (possibly empty
-    on a genuine 200 no-match). Transport errors and non-200 responses (e.g. a
-    Cloudflare 202 block) are RAISED, not swallowed, so the caller records the
-    series as `error` (retried next run) instead of writing a false rating:nomatch
-    marker. Throttles before every request so an error storm stays polite."""
-    if sleep_s:
-        time.sleep(sleep_s)
+                     sleep_s: float = 1.0) -> list[dict]:
+    """Query Goodreads auto_complete with polite rate limiting.
+
+    Always throttles (jittered) before every request; on block responses
+    (202/403/429/503, non-JSON 200, transport errors) retries with exponential
+    backoff + jitter, up to MAX_ATTEMPTS. Returns the candidate list (possibly
+    empty on a genuine 200 no-match). Raises GoodreadsBlocked when the block
+    persists, and httpx.HTTPStatusError for non-block HTTP errors — callers
+    record the series as `error` (retried next run) instead of writing a false
+    rating:nomatch marker.
+    """
     q = f"{title} {author}".strip()
-    r = client.get(GR_AUTOCOMPLETE, params={"format": "json", "q": q},
-                   headers={"User-Agent": UA}, timeout=20.0)
-    r.raise_for_status()
-    try:
-        return r.json() or []
-    except ValueError:
-        return []
+    last_status: int | None = None
+    for attempt in range(MAX_ATTEMPTS):
+        time.sleep(max(sleep_s, 0.0) * (1.0 + random.random() * 0.3))
+        try:
+            r = client.get(GR_AUTOCOMPLETE, params={"format": "json", "q": q},
+                           headers={"User-Agent": UA}, timeout=20.0)
+        except httpx.TransportError as exc:
+            print(f"    ! transport error ({exc!r}), backing off", flush=True)
+            time.sleep(_backoff_s(attempt))
+            continue
+        if r.status_code == 200:
+            try:
+                data = r.json()
+            except ValueError:
+                last_status = 202  # 200 with challenge HTML == block interstitial
+            else:
+                return data or []
+        elif r.status_code in BLOCK_STATUSES:
+            last_status = r.status_code
+        else:
+            r.raise_for_status()  # unexpected 4xx/5xx: caller records `error`
+        time.sleep(_backoff_s(attempt))
+    raise GoodreadsBlocked(f"still blocked (HTTP {last_status}) after {MAX_ATTEMPTS} attempts")
+
+
+def _backoff_s(attempt: int) -> float:
+    """Exponential backoff with jitter: ~15s, ~30s, ~60s (capped 90s)."""
+    return min(90.0, 15.0 * 2 ** attempt) * (0.7 + 0.6 * random.random())
 
 
 def patch_metadata(client: httpx.Client, base: str, key: str, series_id: str,
@@ -131,6 +171,23 @@ def already_rated(series: dict) -> bool:
 
 def has_nomatch(series: dict) -> bool:
     return NOMATCH_TAG in series["metadata"].get("tags", [])
+
+
+def has_check(series: dict) -> bool:
+    return CHECK_TAG in series["metadata"].get("tags", [])
+
+
+def load_id_filter(path: str) -> set[str]:
+    """Explicit series ids to (re-)rate: one per line, '#' comments allowed,
+    commas/whitespace within a line also split. Bypasses the already-rated skip."""
+    ids: set[str] = set()
+    for line in Path(path).read_text(encoding="utf-8").splitlines():
+        for tok in line.replace(",", " ").split():
+            if not tok.startswith("#"):
+                ids.add(tok)
+    if not ids:
+        sys.exit(f"--ids file {path!r} contains no series ids")
+    return ids
 
 
 AUDIT_FIELDS = ["series_id", "komga_title", "komga_author", "gr_title",
@@ -211,7 +268,15 @@ def main() -> None:
     ap.add_argument("--refresh", action="store_true", help="re-rate already-rated series")
     ap.add_argument("--retry-nomatch", action="store_true",
                     help="also retry series marked rating:nomatch (cheaper than --refresh)")
-    ap.add_argument("--min-votes", type=int, default=25, help="min Goodreads ratings (default 25)")
+    ap.add_argument("--retry-check", action="store_true",
+                    help="also re-rate series flagged rating:check (low-confidence/thin)")
+    ap.add_argument("--ids", default=None, metavar="FILE",
+                    help="only process the series ids listed in FILE (one per line); "
+                         "always re-rates them, ignoring already-rated")
+    ap.add_argument("--min-votes", type=int, default=10,
+                    help="min Goodreads ratings (default 10; chosen over 0/25 by the "
+                         "2026-08-31 floor experiment: 0 admits 1-vote noise, 25 "
+                         "excludes correct thin editions like 'Foul Play' @14 votes)")
     ap.add_argument("--sleep", type=float, default=1.0, help="seconds between Goodreads calls")
     ap.add_argument("--audit", default=str(Path(__file__).with_name("rating-audit.csv")),
                     help="audit CSV output path")
@@ -225,34 +290,58 @@ def main() -> None:
     processed = 0
     counts = {"written": 0, "dry-run": 0, "skipped:no-match": 0, "skipped:already-rated": 0}
 
+    id_filter = load_id_filter(args.ids) if args.ids else None
+    seen_ids: set[str] = set()
+    consecutive_errors = 0
+    aborted = False
+
     with httpx.Client(timeout=30.0) as client, \
             open(args.audit, "w", newline="", encoding="utf-8", buffering=1) as fh:
         writer = csv.DictWriter(fh, fieldnames=AUDIT_FIELDS)
         writer.writeheader()
         for series in iter_series(client, base, key):
-            if args.limit is not None and processed >= args.limit:
+            if id_filter is not None:
+                if series["id"] not in id_filter:
+                    continue
+                seen_ids.add(series["id"])
+            elif args.limit is not None and processed >= args.limit:
                 break
-            if (already_rated(series) and not args.refresh
-                    and not (args.retry_nomatch and has_nomatch(series))):
+            if (already_rated(series) and id_filter is None and not args.refresh
+                    and not (args.retry_nomatch and has_nomatch(series))
+                    and not (args.retry_check and has_check(series))):
                 counts["skipped:already-rated"] += 1
                 continue
             try:
                 row = process_series(client, base, key, series,
                                      min_votes=args.min_votes, dry_run=args.dry_run,
                                      sleep_s=args.sleep)
-            except httpx.HTTPError as exc:
+                consecutive_errors = 0
+            except (httpx.HTTPError, GoodreadsBlocked) as exc:
+                consecutive_errors += 1
                 row = {f: "" for f in AUDIT_FIELDS}
                 row.update(series_id=series["id"],
                            komga_title=series["metadata"].get("title", ""),
                            action="error")
                 print(f"    ! error on {series['metadata'].get('title')!r}: {exc!r}")
+                if consecutive_errors >= CONSECUTIVE_ERROR_ABORT:
+                    print(f"    !! {CONSECUTIVE_ERROR_ABORT} consecutive errors — "
+                          f"aborting run (Goodreads likely blocking; already-processed "
+                          f"rows are safe, the rest stays untouched)", flush=True)
+                    aborted = True
+                    break
             writer.writerow(row)
             counts[row["action"]] = counts.get(row["action"], 0) + 1
             processed += 1
             print(f"[{processed}] {row['komga_title']} -> {row['action']} "
                   f"{row['bucket_tags']} ({row['votes']} votes, {row['confidence']})")
 
-    print("\n=== Summary ===")
+    if id_filter is not None:
+        missing = sorted(id_filter - seen_ids)
+        if missing:
+            print(f"  ! {len(missing)} id(s) not found in Komga: {', '.join(missing[:10])}"
+                  + (" ..." if len(missing) > 10 else ""))
+
+    print("\n=== Summary ===" + (" (ABORTED after consecutive errors)" if aborted else ""))
     for k, v in counts.items():
         print(f"  {k}: {v}")
     print(f"  audit CSV: {args.audit}")

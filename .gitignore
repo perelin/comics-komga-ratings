@@ -1,6 +1,7 @@
 # secrets & run artifacts
 .env
 rating-audit.csv
+rating-recheck-*.csv
 
 # python
 __pycache__/
