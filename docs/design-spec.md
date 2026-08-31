@@ -25,14 +25,22 @@ series (F2). Format classification needs no external API.
 
 Two corrections to the design below, from later work:
 
-- **§3 quality threshold:** the shipped default is `--min-votes 25`
+- **§3 quality threshold:** the shipped default was `--min-votes 25`
   (`rate_comics.py`), not the 10 specified here; 10 was the v1 value.
-- **§2 matching** is unchanged in code, but its known weaknesses are documented
-  in [review-2026-07-24-rating-coverage.md](review-2026-07-24-rating-coverage.md)
+  **Update 2026-08-31:** the default is 10 again — a live floor experiment
+  (`experiment_floor.py`, 228-series sample) showed 25 excludes correct thin
+  editions (the trigger: *Foul Play and Other Stories* was matched to a
+  Shakespeare school reader because both true editions have < 25 votes) while
+  0 admits 1-vote noise. Matching moved to similarity-first selection with a
+  garbage guard (`SIM_FLOOR` in `komga_ratings.py`); author matches are now a
+  tie-break/confidence signal, no longer a pool filter.
+- **§2 matching** weaknesses are documented in
+  [review-2026-07-24-rating-coverage.md](review-2026-07-24-rating-coverage.md)
   (arbitrary volume choice, over-aggressive `rating:check`, nomatch causes). The
-  proposed fixes are **deferred** — see M1–M8 in
-  [plan-review-2026-07-24-grill.md](plan-review-2026-07-24-grill.md) for the
-  prerequisites each one needs.
+  proposed fixes were **deferred** — see M1–M8 in
+  [plan-review-2026-07-24-grill.md](plan-review-2026-07-24-grill.md). The
+  2026-08-31 update implements the pool-selection part (M5-adjacent) and the
+  garbage guard; franchise-prefix disambiguation (M3) remains open.
 
 ## Goal
 

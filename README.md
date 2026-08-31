@@ -70,16 +70,41 @@ uv run rate_comics.py --limit 100             # write first 100
 uv run rate_comics.py                         # full backfill (skips already-rated)
 uv run rate_comics.py --refresh               # re-rate already-rated series too
 uv run rate_comics.py --retry-nomatch         # retry only rating:nomatch series
+uv run rate_comics.py --retry-check           # re-rate only rating:check-flagged series
+uv run rate_comics.py --ids suspects.txt      # re-rate exactly these series (dry-run first!)
+uv run rate_comics.py --ids suspects.txt --dry-run
 
 # unit tests
 uv run --with pytest pytest test_komga_ratings.py -v
 ```
 
-Flags: `--min-votes` (default **25** — minimum Goodreads ratings before a series
-is rated), `--sleep` (throttle between Goodreads calls), `--audit` (CSV path),
-`--dry-run`, `--limit`, `--refresh`, `--retry-nomatch` (re-query only series
-marked `rating:nomatch` — much cheaper than a full `--refresh`), `--ntfy`
-(optional [ntfy](https://ntfy.sh) URL for a run-summary push).
+Flags: `--min-votes` (default **10** — minimum Goodreads ratings before a series
+is rated; chosen over 0/25 by a live floor experiment: 0 admits 1-vote noise,
+25 excludes correct thin editions), `--sleep` (throttle between Goodreads
+calls), `--audit` (CSV path), `--dry-run`, `--limit`, `--refresh`,
+`--retry-nomatch` / `--retry-check` (re-query only series marked
+`rating:nomatch` / flagged `rating:check` — much cheaper than a full
+`--refresh`), `--ids` (re-rate exactly the listed series ids, bypassing the
+already-rated skip), `--ntfy` (optional [ntfy](https://ntfy.sh) URL for a
+run-summary push).
+
+## Matching: similarity-first + garbage guard
+
+`pick_best` ranks candidates by **title similarity first** (author match and
+vote count only break ties), and computes confidence from whether the *picked*
+book's author matches. Two guards keep wrong books out:
+
+- **Garbage guard (`SIM_FLOOR = 0.2`):** if the winner's title similarity is
+  below the floor, the series is treated as `rating:nomatch` — unrated beats
+  wrongly rated (live cases: `Crisis (1991)` → *Hillbilly Elegy*, `Omni (2019)`
+  → *Wool Omnibus*). Titles with no judgeable tokens (`FF`, `52`, `X`) skip the
+  guard and are always flagged `rating:check`.
+- **Thin-match flag:** single-issue listings and vote counts below
+  `min_votes * 5` are written but flagged `rating:check` for review.
+
+Goodreads calls are rate-limited (jittered throttle + exponential backoff on
+Cloudflare 202/429/403 challenges; a run aborts after repeated consecutive
+errors instead of hammering or writing false `rating:nomatch` markers).
 
 Series titles are normalised before querying: trailing parentheticals like
 `(TPB)`, `(2014)`, or `(6 issues)` **and** trailing edition markers like
